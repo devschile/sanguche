@@ -1,0 +1,17 @@
+.git
+.gitignore
+.github
+.next
+coverage
+node_modules
+npm-debug.log*
+.pnpm-debug.log*
+.DS_Store
+.env
+.env*.local
+PLAN.md
+README.md
+CONTRIBUTING.md
+tests
+vitest.config.ts
+vitest.setup.ts

@@ -1,0 +1,212 @@
+{
+  "year": 2027,
+  "country": "CL",
+  "holidays": [
+    {
+      "date": "2027-01-01",
+      "name": "Año Nuevo",
+      "type": "civil",
+      "irrenunciable": true,
+      "scope": "national",
+      "regions": [],
+      "sector": null,
+      "law": "Ley 2.977 / Ley 19.973"
+    },
+    {
+      "date": "2027-03-26",
+      "name": "Viernes Santo",
+      "type": "religioso",
+      "irrenunciable": false,
+      "scope": "national",
+      "regions": [],
+      "sector": null,
+      "law": "Ley 2.977"
+    },
+    {
+      "date": "2027-03-27",
+      "name": "Sábado Santo",
+      "type": "religioso",
+      "irrenunciable": false,
+      "scope": "national",
+      "regions": [],
+      "sector": null,
+      "law": "Ley 2.977"
+    },
+    {
+      "date": "2027-05-01",
+      "name": "Día Nacional del Trabajo",
+      "type": "civil",
+      "irrenunciable": true,
+      "scope": "national",
+      "regions": [],
+      "sector": null,
+      "law": "Código del Trabajo / Ley 19.973"
+    },
+    {
+      "date": "2027-05-21",
+      "name": "Día de las Glorias Navales",
+      "type": "civil",
+      "irrenunciable": false,
+      "scope": "national",
+      "regions": [],
+      "sector": null,
+      "law": "Ley 2.977"
+    },
+    {
+      "date": "2027-06-07",
+      "name": "Asalto y Toma del Morro de Arica",
+      "type": "civil",
+      "irrenunciable": false,
+      "scope": "regional",
+      "regions": ["CL-AP"],
+      "sector": null,
+      "law": "Ley 20.663"
+    },
+    {
+      "date": "2027-06-21",
+      "name": "Día Nacional de los Pueblos Indígenas",
+      "type": "civil",
+      "irrenunciable": false,
+      "scope": "national",
+      "regions": [],
+      "sector": null,
+      "law": "Ley 21.357",
+      "notes": "Solsticio de invierno en el hemisferio sur (2027-06-21 10:11 CLT)."
+    },
+    {
+      "date": "2027-06-28",
+      "name": "San Pedro y San Pablo",
+      "type": "religioso",
+      "irrenunciable": false,
+      "scope": "national",
+      "regions": [],
+      "sector": null,
+      "law": "Ley 2.977 / Ley 19.668",
+      "notes": "Trasladado al lunes anterior por caer martes 29 de junio (Ley 19.668)."
+    },
+    {
+      "date": "2027-07-16",
+      "name": "Día de la Virgen del Carmen",
+      "type": "religioso",
+      "irrenunciable": false,
+      "scope": "national",
+      "regions": [],
+      "sector": null,
+      "law": "Ley 20.148"
+    },
+    {
+      "date": "2027-08-15",
+      "name": "Asunción de la Virgen",
+      "type": "religioso",
+      "irrenunciable": false,
+      "scope": "national",
+      "regions": [],
+      "sector": null,
+      "law": "Ley 2.977"
+    },
+    {
+      "date": "2027-08-20",
+      "name": "Nacimiento del Prócer de la Independencia",
+      "type": "civil",
+      "irrenunciable": false,
+      "scope": "regional",
+      "regions": ["CL-NB-CHILLAN"],
+      "sector": null,
+      "law": "Ley 20.768",
+      "notes": "Aplica en las comunas de Chillán y Chillán Viejo (Región de Ñuble)."
+    },
+    {
+      "date": "2027-09-17",
+      "name": "Feriado Adicional Fiestas Patrias",
+      "type": "civil",
+      "irrenunciable": false,
+      "scope": "national",
+      "regions": [],
+      "sector": null,
+      "law": "Ley 20.983",
+      "notes": "Feriado legal viernes 17 cuando el 18 y 19 de septiembre coinciden con sábado y domingo."
+    },
+    {
+      "date": "2027-09-18",
+      "name": "Independencia Nacional",
+      "type": "civil",
+      "irrenunciable": true,
+      "scope": "national",
+      "regions": [],
+      "sector": null,
+      "law": "Ley 2.977 / Ley 19.973"
+    },
+    {
+      "date": "2027-09-19",
+      "name": "Día de las Glorias del Ejército",
+      "type": "civil",
+      "irrenunciable": true,
+      "scope": "national",
+      "regions": [],
+      "sector": null,
+      "law": "Ley 2.977 / Ley 19.973"
+    },
+    {
+      "date": "2027-10-11",
+      "name": "Encuentro de Dos Mundos",
+      "type": "civil",
+      "irrenunciable": false,
+      "scope": "national",
+      "regions": [],
+      "sector": null,
+      "law": "Ley 3.810 / Ley 19.668",
+      "notes": "Trasladado al lunes anterior por caer martes 12 de octubre (Ley 19.668)."
+    },
+    {
+      "date": "2027-10-31",
+      "name": "Día de las Iglesias Evangélicas y Protestantes",
+      "type": "religioso",
+      "irrenunciable": false,
+      "scope": "national",
+      "regions": [],
+      "sector": null,
+      "law": "Ley 20.299"
+    },
+    {
+      "date": "2027-11-01",
+      "name": "Día de Todos los Santos",
+      "type": "religioso",
+      "irrenunciable": false,
+      "scope": "national",
+      "regions": [],
+      "sector": null,
+      "law": "Ley 2.977"
+    },
+    {
+      "date": "2027-12-08",
+      "name": "Inmaculada Concepción",
+      "type": "religioso",
+      "irrenunciable": false,
+      "scope": "national",
+      "regions": [],
+      "sector": null,
+      "law": "Ley 2.977"
+    },
+    {
+      "date": "2027-12-25",
+      "name": "Navidad",
+      "type": "religioso",
+      "irrenunciable": true,
+      "scope": "national",
+      "regions": [],
+      "sector": null,
+      "law": "Ley 2.977 / Ley 19.973"
+    },
+    {
+      "date": "2027-12-31",
+      "name": "Feriado Bancario",
+      "type": "civil",
+      "irrenunciable": false,
+      "scope": "sector",
+      "regions": [],
+      "sector": "bancario",
+      "law": "Ley General de Bancos Art. 38",
+      "notes": "Aplica a trabajadores de instituciones bancarias."
+    }
+  ]
+}
