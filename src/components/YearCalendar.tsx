@@ -233,9 +233,7 @@ export function YearCalendar({
         d.category === 'holiday-regional' ||
         d.category === 'holiday-bank',
     );
-    const hasPlannedBreak = monthDays.some(
-      (d) => plannedBreakDates?.has(d.date) || d.isPto,
-    );
+    const hasPlannedBreak = monthDays.some((d) => plannedBreakDates?.has(d.date) || d.isPto);
     return {
       monthNumber,
       monthName: MONTH_NAMES_ES[monthIndex],
@@ -381,10 +379,7 @@ export function YearCalendar({
       </div>
 
       {visibleMonths.length === 0 ? (
-        <div
-          className="ch-panel p-6 text-center text-sm"
-          style={{ color: 'var(--text-muted)' }}
-        >
+        <div className="ch-panel p-6 text-center text-sm" style={{ color: 'var(--text-muted)' }}>
           No hay meses que coincidan con este filtro. Cambia a &laquo;Todos (12)&raquo; para ver el
           año completo.
         </div>
