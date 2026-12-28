@@ -728,10 +728,12 @@ describe('vacaciones-maxxing optimization mode', () => {
         {
           date: '2027-09-20' as IsoDate,
           name: 'Independencia Nacional',
-          scope: 'national' as const,
+          type: 'civil' as const,
           irrenunciable: false,
+          scope: 'national' as const,
+          regions: [],
+          sector: null,
           law: 'Synthetic test',
-          source: 'test',
         },
       ],
     };
