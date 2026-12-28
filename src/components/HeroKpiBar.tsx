@@ -1,24 +1,26 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import { ChBadge, ChButton, ChNumberInput, ChSelect, ChStat } from '@devschile/chucao/react';
+import { ChBadge, ChButton, ChSelect, ChStat } from '@devschile/chucao/react';
 import {
   CHILE_REGIONS,
   type ChileRegionCode,
   type IsoDate,
+  type OptimizationMode,
   type PlanKpis,
   type PlannerProfile,
   type SupportedYear,
   type WorkSchedule,
 } from '@/types';
+import { DaysNumberInput } from './DaysNumberInput';
 
 export interface HeroKpiBarProps {
   year: SupportedYear;
   profile: PlannerProfile;
-  syncVersion: number;
   activeAdvancedCount: number;
   kpis: PlanKpis;
   onUpdateProfile: (updater: (prev: PlannerProfile) => PlannerProfile) => void;
+  onModeChange: (mode: OptimizationMode) => void;
   onOpenAdvanced: () => void;
   onShare: () => void;
   onDownloadIcs: () => void;
@@ -40,14 +42,6 @@ const BASE_QUICK_SCHEDULE_OPTIONS = [
 
 function formatDaysNumber(value: number): string {
   return Number.isInteger(value) ? String(value) : String(value).replace('.', ',');
-}
-
-function clampLegalDays(raw: string, fallback: number): number {
-  const parsed = Number.parseInt(raw, 10);
-  if (Number.isNaN(parsed)) {
-    return fallback;
-  }
-  return Math.max(0, Math.min(40, parsed));
 }
 
 function isRegionCode(value: string): value is ChileRegionCode {
@@ -116,10 +110,10 @@ function scheduleFromQuickValue(value: string, prev: PlannerProfile): WorkSchedu
 export function HeroKpiBar({
   year,
   profile,
-  syncVersion,
   activeAdvancedCount,
   kpis,
   onUpdateProfile,
+  onModeChange,
   onOpenAdvanced,
   onShare,
   onDownloadIcs,
@@ -150,11 +144,20 @@ export function HeroKpiBar({
 
   const isRemoteUsActive = profile.remotePack === 'us';
   const isShift7x7Active = profile.schedule.kind === 'shift' && profile.schedule.preset === '7x7';
+  const isMaxxingActive = profile.optimizationMode === 'vacaciones-maxxing';
 
   const ratioDenominator = Math.max(kpis.totalFreeDaysAchieved, kpis.ptoUsedTotal, 1);
   const usedPercent = Math.min(100, Math.round((kpis.ptoUsedTotal / ratioDenominator) * 100));
 
   const showBadges = kpis.overBudget || profile.enforceArt70;
+
+  const usedLabel = `${formatDaysNumber(kpis.ptoUsedTotal)} ${kpis.ptoUsedTotal === 1 ? 'día' : 'días'}`;
+  const headlineText =
+    kpis.ptoUsedTotal > 0
+      ? isMaxxingActive
+        ? `Convierte ${usedLabel} en ${kpis.longestBreakDays} días libres seguidos en ${year}`
+        : `Convierte ${usedLabel} en ${kpis.totalFreeDaysAchieved} días libres en ${year}`
+      : `Optimiza tus feriados y vacaciones en Chile ${year}`;
 
   return (
     <section
@@ -165,9 +168,7 @@ export function HeroKpiBar({
         <div className="flex flex-col gap-5 lg:col-span-7">
           <div>
             <h1 className="text-3xl font-bold tracking-tight sm:text-4xl lg:text-[2.5rem] lg:leading-[1.12]">
-              {kpis.ptoUsedTotal > 0
-                ? `Convierte ${formatDaysNumber(kpis.ptoUsedTotal)} ${kpis.ptoUsedTotal === 1 ? 'día' : 'días'} en ${kpis.totalFreeDaysAchieved} días libres en ${year}`
-                : `Optimiza tus feriados y vacaciones en Chile ${year}`}
+              {headlineText}
             </h1>
             <p
               className="mt-3 max-w-xl text-sm leading-relaxed sm:text-base"
@@ -178,68 +179,61 @@ export function HeroKpiBar({
             </p>
           </div>
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(0,0.9fr)_minmax(0,0.95fr)_minmax(0,1.25fr)_auto] xl:items-end">
-            <ChNumberInput
-              key={`legal-days-${syncVersion}`}
-              label="Vacaciones legales"
-              name="legal-days"
-              data-testid="input-legal-days"
-              min={0}
-              max={40}
-              step={1}
-              value={String(profile.legalDays)}
-              onChInput={(event) => {
-                if (typeof event.detail === 'string' && event.detail.trim() !== '') {
-                  const nextValue = clampLegalDays(event.detail, profile.legalDays);
+          <div className="flex flex-col gap-3" data-testid="hero-quick-controls">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <DaysNumberInput
+                label="Vacaciones legales"
+                name="legal-days"
+                data-testid="input-legal-days"
+                min={1}
+                max={40}
+                value={profile.legalDays}
+                onValueChange={(nextValue) => {
                   onUpdateProfile((prev) => ({ ...prev, legalDays: nextValue }));
-                }
-              }}
-              onChChange={(event) => {
-                if (typeof event.detail === 'string' && event.detail.trim() !== '') {
-                  const nextValue = clampLegalDays(event.detail, profile.legalDays);
-                  onUpdateProfile((prev) => ({ ...prev, legalDays: nextValue }));
-                }
-              }}
-            />
+                }}
+              />
 
-            <ChSelect
-              label="Jornada"
-              name="quick-schedule"
-              options={quickScheduleOptions}
-              value={quickScheduleValue}
-              onChChange={(event) => {
-                if (typeof event.detail !== 'string') {
-                  return;
-                }
-                const nextValue = event.detail;
-                onUpdateProfile((prev) => {
-                  const nextSchedule = scheduleFromQuickValue(nextValue, prev);
-                  if (!nextSchedule) {
-                    return prev;
+              <ChSelect
+                label="Jornada"
+                name="quick-schedule"
+                options={quickScheduleOptions}
+                value={quickScheduleValue}
+                onChChange={(event) => {
+                  if (typeof event.detail !== 'string') {
+                    return;
                   }
-                  return { ...prev, schedule: nextSchedule };
-                });
-              }}
-            />
+                  const nextValue = event.detail;
+                  onUpdateProfile((prev) => {
+                    const nextSchedule = scheduleFromQuickValue(nextValue, prev);
+                    if (!nextSchedule) {
+                      return prev;
+                    }
+                    return { ...prev, schedule: nextSchedule };
+                  });
+                }}
+              />
+            </div>
 
-            <ChSelect
-              label="Región / Comuna"
-              name="chile-region"
-              data-testid="select-region"
-              options={REGION_OPTIONS}
-              value={profile.region}
-              onChChange={(event) => {
-                if (typeof event.detail === 'string' && isRegionCode(event.detail)) {
-                  const nextRegion = event.detail;
-                  onUpdateProfile((prev) => ({ ...prev, region: nextRegion }));
-                }
-              }}
-            />
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
+              <ChSelect
+                label="Región / Comuna"
+                name="chile-region"
+                data-testid="select-region"
+                options={REGION_OPTIONS}
+                value={profile.region}
+                onChChange={(event) => {
+                  if (typeof event.detail === 'string' && isRegionCode(event.detail)) {
+                    const nextRegion = event.detail;
+                    onUpdateProfile((prev) => ({ ...prev, region: nextRegion }));
+                  }
+                }}
+              />
 
-            <div className="sm:self-end xl:pb-0.5">
-              <ChButton variant="secondary" size="sm" onChClick={onOpenAdvanced}>
-                {activeAdvancedCount > 0 ? `Más ajustes (${activeAdvancedCount})` : 'Más ajustes'}
-              </ChButton>
+              <div className="sm:pb-0.5">
+                <ChButton variant="secondary" size="sm" onChClick={onOpenAdvanced}>
+                  {activeAdvancedCount > 0 ? `Más ajustes (${activeAdvancedCount})` : 'Más ajustes'}
+                </ChButton>
+              </div>
             </div>
           </div>
 
@@ -248,6 +242,19 @@ export function HeroKpiBar({
             role="group"
             aria-label="Perfiles rápidos"
           >
+            <button
+              type="button"
+              className="ch-preset-chip"
+              data-testid="chip-vacaciones-maxxing"
+              aria-pressed={isMaxxingActive}
+              onClick={() =>
+                onModeChange(isMaxxingActive ? 'max-multiplier' : 'vacaciones-maxxing')
+              }
+            >
+              <span className="ch-preset-dot" aria-hidden="true" />
+              Vacaciones maxxing
+            </button>
+
             <button
               type="button"
               className="ch-preset-chip"

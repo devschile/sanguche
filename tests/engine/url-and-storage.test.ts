@@ -139,6 +139,36 @@ describe('URL hash codec (encodePlanToHash / decodePlanFromHash)', () => {
       ok: false,
       error: 'schema_invalid',
     });
+
+    // Schema invalid: negative/float/zero day budgets and invalid maxxing fields
+    for (const invalidPayload of [
+      { v: 1, year: 2027, legalDays: -5 },
+      { v: 1, year: 2027, adminDays: -1 },
+      { v: 1, year: 2027, legalDays: 12.5 },
+      { v: 1, year: 2027, maxxingDays: 0 },
+      { v: 1, year: 2027, maxxingDays: -3 },
+      { v: 1, year: 2027, maxxingDays: 51 },
+      { v: 1, year: 2027, maxxingWindowStart: '2027-02-29' },
+    ]) {
+      const encoded = Buffer.from(JSON.stringify(invalidPayload)).toString('base64url');
+      expect(decodePlanFromHash(`#plan=${encoded}`, 2027)).toEqual({
+        ok: false,
+        error: 'schema_invalid',
+      });
+    }
+  });
+
+  it('round-trips vacaciones-maxxing mode with maxxingDays and maxxingWindowStart cleanly', () => {
+    const maxxingProfile: PlannerProfile = {
+      ...DEFAULT_PLANNER_PROFILE(2028),
+      optimizationMode: 'vacaciones-maxxing',
+      maxxingDays: 13,
+      maxxingWindowStart: '2028-09-16',
+    };
+
+    const hash = encodePlanToHash(maxxingProfile);
+    const decoded = decodePlanFromHash(hash, 2028);
+    expect(decoded).toEqual({ ok: true, profile: maxxingProfile });
   });
 });
 
@@ -154,6 +184,9 @@ describe('versioned localStorage helpers', () => {
       ...DEFAULT_PLANNER_PROFILE(2027),
       legalDays: 20,
       region: 'CL-AP',
+      optimizationMode: 'vacaciones-maxxing',
+      maxxingDays: 12,
+      maxxingWindowStart: '2027-09-17',
     };
     expect(saveStoredProfile(profile, storage)).toBe(true);
     expect(loadStoredProfile(2027, storage)).toEqual(profile);
@@ -161,6 +194,34 @@ describe('versioned localStorage helpers', () => {
 
     expect(clearStoredProfile(2027, storage)).toBe(true);
     expect(loadStoredProfile(2027, storage)).toBeNull();
+  });
+
+  it('loads legacy v1 localStorage entries that predate maxxingDays and maxxingWindowStart', () => {
+    const storage = createMemoryStorage();
+    const {
+      maxxingDays: _omittedDays,
+      maxxingWindowStart: _omittedStart,
+      ...legacyProfile
+    } = DEFAULT_PLANNER_PROFILE(2027);
+    void _omittedDays;
+    void _omittedStart;
+
+    storage.setItem(
+      getStorageKey(2027),
+      JSON.stringify({
+        version: 1,
+        profile: { ...legacyProfile, legalDays: 18, region: 'CL-VS' },
+      }),
+    );
+
+    const loaded = loadStoredProfile(2027, storage);
+    expect(loaded).toEqual({
+      ...DEFAULT_PLANNER_PROFILE(2027),
+      legalDays: 18,
+      region: 'CL-VS',
+      maxxingDays: null,
+      maxxingWindowStart: null,
+    });
   });
 
   it('degrades safely on corrupt JSON, schema mismatch, year mismatch, null storage (SSR), and quota errors', () => {

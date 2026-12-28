@@ -39,8 +39,14 @@ export const RemoteOverlayModeSchema = z.enum([
   'highlight-overlaps',
 ]);
 
-export type OptimizationMode = 'max-multiplier' | 'pure-sandwiches' | 'distributed';
-export const OptimizationModeSchema = z.enum(['max-multiplier', 'pure-sandwiches', 'distributed']);
+export type OptimizationMode =
+  'max-multiplier' | 'pure-sandwiches' | 'distributed' | 'vacaciones-maxxing';
+export const OptimizationModeSchema = z.enum([
+  'max-multiplier',
+  'pure-sandwiches',
+  'distributed',
+  'vacaciones-maxxing',
+]);
 
 export type PtoSource = 'legal' | 'admin';
 export type ManualOverrideState = 'on' | 'off';
@@ -108,6 +114,8 @@ export interface PlannerProfile {
   enforceArt70: boolean;
   blackoutMonths: number[];
   optimizationMode: OptimizationMode;
+  maxxingDays: number | null;
+  maxxingWindowStart: IsoDate | null;
   manualOverrides: Record<IsoDate, ManualOverrideState>;
 }
 
@@ -130,6 +138,8 @@ export const PlannerProfileSchema = z.object({
       message: 'Blackout months must not contain duplicates',
     }),
   optimizationMode: OptimizationModeSchema,
+  maxxingDays: z.number().int().min(1).max(50).nullable().default(null),
+  maxxingWindowStart: IsoDateSchema.nullable().default(null),
   manualOverrides: z
     .record(IsoDateSchema, ManualOverrideStateSchema)
     .refine((overrides) => Object.keys(overrides).length <= 366, {
@@ -177,6 +187,8 @@ export function DEFAULT_PLANNER_PROFILE(year: SupportedYear): PlannerProfile {
     enforceArt70: false,
     blackoutMonths: [],
     optimizationMode: 'max-multiplier',
+    maxxingDays: null,
+    maxxingWindowStart: null,
     manualOverrides: {},
   };
 }
@@ -259,6 +271,43 @@ export interface PlanKpis {
   overBudget: boolean;
 }
 
+export interface MaxxingWindowOption {
+  id: string;
+  title: string;
+  startDate: IsoDate;
+  endDate: IsoDate;
+  ptoDates: IsoDate[];
+  ptoCost: number;
+  totalDaysOff: number;
+  bonusFreeDays: number;
+  multiplier: number;
+  holidayNames: string[];
+  returnToWorkDate: IsoDate | null;
+  isSelected: boolean;
+}
+
+export interface MaxxingSweetSpot {
+  requestedDays: number;
+  ptoCost: number;
+  totalDaysOff: number;
+  bonusFreeDays: number;
+  savedDays: number;
+  multiplier: number;
+  startDate: IsoDate;
+  endDate: IsoDate;
+  holidayNames: string[];
+  isActive: boolean;
+}
+
+export interface VacacionesMaxxingSummary {
+  fullBudgetDays: number;
+  effectiveTargetDays: number;
+  usingFullBudget: boolean;
+  selectedWindow: MaxxingWindowOption | null;
+  options: MaxxingWindowOption[];
+  sweetSpots: MaxxingSweetSpot[];
+}
+
 export interface PlanResult {
   year: SupportedYear;
   profile: PlannerProfile;
@@ -266,6 +315,7 @@ export interface PlanResult {
   breaks: BreakBlock[];
   plannedBreaks: BreakBlock[];
   topSandwiches: SandwichOpportunity[];
+  vacacionesMaxxing: VacacionesMaxxingSummary;
   kpis: PlanKpis;
   warnings: string[];
 }

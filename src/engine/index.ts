@@ -14,6 +14,7 @@ export {
 } from './calendar';
 export { generateIcs, type GenerateIcsOptions } from './ics';
 export { computePlanKpis, extractBreakBlocks, hasContiguousLegalBlock } from './kpis';
+export { solveVacacionesMaxxing, type MaxxingSolveInput, type MaxxingSolveOutput } from './maxxing';
 export { computeTopSandwiches, optimizePlan } from './optimizer';
 export { generatePtoRequestText } from './request-copy';
 export { resolveBaseCalendar } from './schedule';

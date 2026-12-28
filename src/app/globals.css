@@ -276,3 +276,54 @@ h3,
   white-space: nowrap;
   border: 0;
 }
+
+.ch-field {
+  display: block;
+  width: 100%;
+}
+
+.ch-field-label {
+  display: block;
+  margin-bottom: var(--spacing-sm);
+  font-size: var(--typography-size-sm);
+  font-weight: var(--typography-weight-semibold);
+  color: var(--text);
+}
+
+.ch-field-input {
+  box-sizing: border-box;
+  width: 100%;
+  padding: var(--spacing-xl) var(--spacing-3xl);
+  border-radius: var(--radius);
+  border: var(--border-width) solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  backdrop-filter: blur(var(--effect-blur));
+  font-family: inherit;
+  font-size: inherit;
+  font-variant-numeric: tabular-nums;
+  transition:
+    border-color var(--duration-normal) var(--easing-default),
+    box-shadow var(--duration-normal) var(--easing-default);
+}
+
+.ch-field-input::placeholder {
+  color: var(--text-muted);
+}
+
+.ch-field-input:focus {
+  border-color: var(--accent);
+  box-shadow: var(--shadow-focus-ring);
+  outline: none;
+}
+
+.ch-field-input:disabled {
+  opacity: var(--opacity-disabled);
+  cursor: not-allowed;
+}
+
+.ch-field-hint {
+  margin: var(--spacing-sm) 0 0;
+  font-size: var(--typography-size-sm);
+  color: var(--text-muted);
+}
