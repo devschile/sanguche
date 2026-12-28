@@ -171,7 +171,12 @@ describe('optimizePlan & computeTopSandwiches', () => {
     expect(emptyWorkdaysResult.warnings).toEqual([]);
 
     const zeroBudgetResult = optimizePlan(
-      { ...DEFAULT_PLANNER_PROFILE(2027), legalDays: 0, adminDays: 0 },
+      {
+        ...DEFAULT_PLANNER_PROFILE(2027),
+        legalDays: 1,
+        adminDays: 0,
+        blackoutMonths: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+      },
       dataset2027,
     );
     expect(zeroBudgetResult.kpis.ptoUsedTotal).toBe(0);
@@ -752,8 +757,9 @@ describe('vacaciones-maxxing optimization mode', () => {
       {
         ...DEFAULT_PLANNER_PROFILE(2027),
         optimizationMode: 'vacaciones-maxxing',
-        legalDays: 0,
+        legalDays: 1,
         adminDays: 0,
+        blackoutMonths: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
       },
       dataset2027,
     );

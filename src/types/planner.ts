@@ -128,7 +128,7 @@ export const PlannerProfileSchema = z.object({
   remotePack: RemotePackIdSchema,
   remoteOverlayMode: RemoteOverlayModeSchema,
   lockedDates: z.array(LockedDateEntrySchema).max(50),
-  legalDays: z.number().int().min(0).max(40),
+  legalDays: z.number().int().min(1).max(40),
   adminDays: z.number().int().min(0).max(10),
   enforceArt70: z.boolean(),
   blackoutMonths: z

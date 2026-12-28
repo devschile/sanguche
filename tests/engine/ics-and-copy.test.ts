@@ -47,7 +47,12 @@ describe('generateIcs (RFC 5545)', () => {
 
   it('produces valid empty VCALENDAR with zero VEVENTs when no PTO is planned', () => {
     const plan = optimizePlan(
-      { ...DEFAULT_PLANNER_PROFILE(2027), legalDays: 0, adminDays: 0 },
+      {
+        ...DEFAULT_PLANNER_PROFILE(2027),
+        legalDays: 1,
+        adminDays: 0,
+        blackoutMonths: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+      },
       dataset2027,
     );
     const ics = generateIcs(plan);
@@ -123,10 +128,11 @@ describe('generatePtoRequestText (es-CL)', () => {
     const oneAdminOnlyPlan = optimizePlan(
       {
         ...DEFAULT_PLANNER_PROFILE(2027),
-        legalDays: 0,
+        legalDays: 1,
         adminDays: 1,
+        blackoutMonths: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
         manualOverrides: {
-          '2027-09-16': 'on',
+          '2027-01-04': 'on',
         },
       },
       dataset2027,
@@ -169,7 +175,12 @@ describe('generatePtoRequestText (es-CL)', () => {
     );
 
     const emptyPlan = optimizePlan(
-      { ...DEFAULT_PLANNER_PROFILE(2027), legalDays: 0, adminDays: 0 },
+      {
+        ...DEFAULT_PLANNER_PROFILE(2027),
+        legalDays: 1,
+        adminDays: 0,
+        blackoutMonths: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+      },
       dataset2027,
     );
     expect(generatePtoRequestText(emptyPlan)).toContain(

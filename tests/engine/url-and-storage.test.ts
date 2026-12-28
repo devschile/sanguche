@@ -143,6 +143,7 @@ describe('URL hash codec (encodePlanToHash / decodePlanFromHash)', () => {
     // Schema invalid: negative/float/zero day budgets and invalid maxxing fields
     for (const invalidPayload of [
       { v: 1, year: 2027, legalDays: -5 },
+      { v: 1, year: 2027, legalDays: 0 },
       { v: 1, year: 2027, adminDays: -1 },
       { v: 1, year: 2027, legalDays: 12.5 },
       { v: 1, year: 2027, maxxingDays: 0 },
