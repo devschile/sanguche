@@ -5,7 +5,6 @@ import {
   ChAccordion,
   ChBadge,
   ChButton,
-  ChCard,
   ChDivider,
   ChDrawer,
   ChInput,
@@ -16,9 +15,7 @@ import {
 } from '@devschile/chucao/react';
 import { MONTH_NAMES_ES } from '@/engine';
 import {
-  CHILE_REGIONS,
   isValidIsoDate,
-  type ChileRegionCode,
   type IsoDate,
   type IsoWeekday,
   type LockedDateEntry,
@@ -34,6 +31,8 @@ import {
 export interface CustomizationPanelProps {
   profile: PlannerProfile;
   syncVersion: number;
+  drawerOpen: boolean;
+  onDrawerOpenChange: (open: boolean) => void;
   onUpdateProfile: (updater: (prev: PlannerProfile) => PlannerProfile) => void;
   onModeChange: (mode: OptimizationMode) => void;
 }
@@ -43,11 +42,6 @@ const OPTIMIZATION_OPTIONS: Array<{ label: string; value: OptimizationMode }> = 
   { label: 'Solo sánguches puros (1 día → 4 días)', value: 'pure-sandwiches' },
   { label: 'Recarga distribuida (escapadas todo el año)', value: 'distributed' },
 ];
-
-const REGION_OPTIONS = CHILE_REGIONS.map((r) => ({
-  label: r.label,
-  value: r.code,
-}));
 
 const SCHEDULE_KIND_OPTIONS = [
   { label: 'Semanal', value: 'weekly' },
@@ -133,18 +127,15 @@ function isRemoteOverlayMode(value: string): value is RemoteOverlayMode {
   return value === 'observe-cl' || value === 'observe-client' || value === 'highlight-overlaps';
 }
 
-function isRegionCode(value: string): value is ChileRegionCode {
-  return CHILE_REGIONS.some((region) => region.code === value);
-}
-
 export function CustomizationPanel({
   profile,
   syncVersion,
+  drawerOpen,
+  onDrawerOpenChange,
   onUpdateProfile,
   onModeChange,
 }: CustomizationPanelProps): ReactNode {
   const [openAccordion, setOpenAccordion] = useState<string | undefined>(undefined);
-  const [drawerOpen, setDrawerOpen] = useState(false);
   const [shiftPresetVersion, setShiftPresetVersion] = useState(0);
 
   const [newLockedDateInput, setNewLockedDateInput] = useState<string | null>(null);
@@ -155,14 +146,6 @@ export function CustomizationPanel({
   const [newLockedLabel, setNewLockedLabel] = useState<string>('');
   const [newLockedKind, setNewLockedKind] = useState<LockedDateEntry['kind']>('company-off');
   const [lockedError, setLockedError] = useState<string | null>(null);
-
-  const handleLegalDays = (raw: string): void => {
-    if (raw.trim() === '') {
-      return;
-    }
-    const nextValue = clampInt(raw, 0, 40, profile.legalDays);
-    onUpdateProfile((prev) => ({ ...prev, legalDays: nextValue }));
-  };
 
   const handleAdminDays = (raw: string): void => {
     if (raw.trim() === '') {
@@ -783,143 +766,104 @@ export function CustomizationPanel({
 
   return (
     <section aria-labelledby="customization-heading" className="flex flex-col gap-4">
-      <ChCard>
-        <div className="flex flex-col gap-5 p-4 sm:p-5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h2 id="customization-heading" className="text-lg font-bold sm:text-xl">
-                Configura tu bolsa de días y perfil
-              </h2>
-              <p className="mt-0.5 text-xs sm:text-sm" style={{ color: 'var(--text-muted)' }}>
-                Ajusta tus vacaciones legales, administrativos, región y feriados especiales.
-              </p>
-            </div>
-            <div className="flex items-center gap-2">
-              {activeAdvancedCount > 0 ? (
-                <ChBadge variant="positive">
-                  {activeAdvancedCount}{' '}
-                  {activeAdvancedCount === 1 ? 'ajuste avanzado' : 'ajustes avanzados'}
-                </ChBadge>
-              ) : null}
-              <div className="sm:hidden">
-                <ChButton variant="secondary" size="sm" onChClick={() => setDrawerOpen(true)}>
-                  Opciones avanzadas
-                </ChButton>
-              </div>
-            </div>
+      <div className="ch-panel flex flex-col gap-5 p-4 sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 id="customization-heading" className="text-lg font-bold sm:text-xl">
+              Ajustes finos y reglas avanzadas
+            </h2>
+            <p className="mt-0.5 text-xs sm:text-sm" style={{ color: 'var(--text-muted)' }}>
+              Cambia el modo de optimización, suma días administrativos o configura reglas
+              especiales.
+            </p>
           </div>
-
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <ChNumberInput
-              key={`legal-days-${syncVersion}`}
-              label="Vacaciones legales (días hábiles)"
-              name="legal-days"
-              data-testid="input-legal-days"
-              min={0}
-              max={40}
-              step={1}
-              value={String(profile.legalDays)}
-              hint="0 a 40 (incluye progresivos o saldo)"
-              onChInput={(event) => {
-                if (typeof event.detail === 'string') {
-                  handleLegalDays(event.detail);
-                }
-              }}
-              onChChange={(event) => {
-                if (typeof event.detail === 'string') {
-                  handleLegalDays(event.detail);
-                }
-              }}
-            />
-
-            <ChNumberInput
-              key={`admin-days-${syncVersion}`}
-              label="Días administrativos"
-              name="admin-days"
-              data-testid="input-admin-days"
-              min={0}
-              max={10}
-              step={1}
-              value={String(profile.adminDays)}
-              hint="0 a 10 · priorizados en puentes de 1 día"
-              onChInput={(event) => {
-                if (typeof event.detail === 'string') {
-                  handleAdminDays(event.detail);
-                }
-              }}
-              onChChange={(event) => {
-                if (typeof event.detail === 'string') {
-                  handleAdminDays(event.detail);
-                }
-              }}
-            />
-
-            <ChSelect
-              label="Modo de optimización"
-              name="optimization-mode"
-              data-testid="select-mode"
-              options={OPTIMIZATION_OPTIONS}
-              value={profile.optimizationMode}
-              onChChange={(event) => {
-                if (typeof event.detail === 'string' && isOptimizationMode(event.detail)) {
-                  onModeChange(event.detail);
-                }
-              }}
-            />
-
-            <ChSelect
-              label="Región / Comuna"
-              name="chile-region"
-              data-testid="select-region"
-              options={REGION_OPTIONS}
-              value={profile.region}
-              onChChange={(event) => {
-                if (typeof event.detail === 'string' && isRegionCode(event.detail)) {
-                  const nextRegion = event.detail;
-                  onUpdateProfile((prev) => ({ ...prev, region: nextRegion }));
-                }
-              }}
-            />
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-            <ChSwitch
-              label="Incluir Feriado Bancario (31 de diciembre)"
-              name="include-bank-holiday"
-              data-testid="switch-bank-holiday"
-              checked={profile.includeBankHoliday}
-              hint="Aplica a trabajadores del sector bancario (Ley General de Bancos Art. 38)."
-              onChChange={(event) => {
-                onUpdateProfile((prev) => ({
-                  ...prev,
-                  includeBankHoliday: Boolean(event.detail),
-                }));
-              }}
-            />
-          </div>
-
-          <div className="hidden sm:block">
-            <ChAccordion
-              items={ACCORDION_ITEMS}
-              value={openAccordion}
-              onChChange={(event) => {
-                setOpenAccordion(typeof event.detail === 'string' ? event.detail : undefined);
-              }}
-            >
-              <div slot="panel-schedule">{renderScheduleSection()}</div>
-              <div slot="panel-visperas-remote">{renderVisperasAndRemoteSection()}</div>
-              <div slot="panel-rules-locked">{renderRulesAndLockedSection()}</div>
-            </ChAccordion>
+          <div className="flex flex-wrap items-center gap-2">
+            {activeAdvancedCount > 0 ? (
+              <ChBadge variant="positive">
+                {activeAdvancedCount}{' '}
+                {activeAdvancedCount === 1 ? 'ajuste avanzado' : 'ajustes avanzados'}
+              </ChBadge>
+            ) : null}
+            <ChButton variant="secondary" size="sm" onChClick={() => onDrawerOpenChange(true)}>
+              Opciones avanzadas
+            </ChButton>
           </div>
         </div>
-      </ChCard>
+
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,0.8fr)]">
+          <ChSelect
+            label="Modo de optimización"
+            name="optimization-mode"
+            data-testid="select-mode"
+            options={OPTIMIZATION_OPTIONS}
+            value={profile.optimizationMode}
+            onChChange={(event) => {
+              if (typeof event.detail === 'string' && isOptimizationMode(event.detail)) {
+                onModeChange(event.detail);
+              }
+            }}
+          />
+
+          <ChNumberInput
+            key={`admin-days-${syncVersion}`}
+            label="Días administrativos"
+            name="admin-days"
+            data-testid="input-admin-days"
+            min={0}
+            max={10}
+            step={1}
+            value={String(profile.adminDays)}
+            hint="0 a 10 · priorizados en puentes de 1 día"
+            onChInput={(event) => {
+              if (typeof event.detail === 'string') {
+                handleAdminDays(event.detail);
+              }
+            }}
+            onChChange={(event) => {
+              if (typeof event.detail === 'string') {
+                handleAdminDays(event.detail);
+              }
+            }}
+          />
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+          <ChSwitch
+            label="Incluir Feriado Bancario (31 de diciembre)"
+            name="include-bank-holiday"
+            data-testid="switch-bank-holiday"
+            checked={profile.includeBankHoliday}
+            hint="Aplica a trabajadores del sector bancario (Ley General de Bancos Art. 38)."
+            onChChange={(event) => {
+              onUpdateProfile((prev) => ({
+                ...prev,
+                includeBankHoliday: Boolean(event.detail),
+              }));
+            }}
+          />
+        </div>
+
+        <div className="hidden sm:block">
+          <ChAccordion
+            items={ACCORDION_ITEMS}
+            value={openAccordion}
+            onChChange={(event) => {
+              setOpenAccordion(typeof event.detail === 'string' ? event.detail : undefined);
+            }}
+          >
+            <div slot="panel-schedule">{renderScheduleSection()}</div>
+            <div slot="panel-visperas-remote">{renderVisperasAndRemoteSection()}</div>
+            <div slot="panel-rules-locked">{renderRulesAndLockedSection()}</div>
+          </ChAccordion>
+        </div>
+      </div>
 
       <ChDrawer
         open={drawerOpen}
         side="end"
         label="Opciones avanzadas de personalización"
         closeLabel="Cerrar opciones avanzadas"
-        onChClose={() => setDrawerOpen(false)}
+        onChClose={() => onDrawerOpenChange(false)}
       >
         <div slot="header">
           <h3 className="text-lg font-bold" style={{ color: 'var(--text)' }}>
@@ -949,7 +893,7 @@ export function CustomizationPanel({
           </section>
         </div>
         <div slot="footer">
-          <ChButton variant="primary" size="sm" onChClick={() => setDrawerOpen(false)}>
+          <ChButton variant="primary" size="sm" onChClick={() => onDrawerOpenChange(false)}>
             Listo
           </ChButton>
         </div>

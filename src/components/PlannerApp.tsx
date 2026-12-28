@@ -10,9 +10,10 @@ import {
   type ReactNode,
 } from 'react';
 import { defineCustomElement as defineChToast } from '@devschile/chucao/ch-toast';
-import { ChAlert, ChBadge, ChCard, ChToastRegion } from '@devschile/chucao/react';
+import { ChAlert, ChBadge, ChTimeline, ChToastRegion } from '@devschile/chucao/react';
 import { getHolidayDataset, getRemoteOverlayDataset } from '@/data/holidays';
 import {
+  addDays,
   clearStoredProfile,
   decodePlanFromHash,
   encodePlanToHash,
@@ -37,6 +38,7 @@ import {
 import { CustomizationPanel } from './CustomizationPanel';
 import { ExportBar } from './ExportBar';
 import { HeroKpiBar } from './HeroKpiBar';
+import { SiteTopBar } from './SiteTopBar';
 import { TopSandwiches } from './TopSandwiches';
 import { YearCalendar } from './YearCalendar';
 
@@ -45,6 +47,7 @@ export interface PlannerAppProps {
 }
 
 type ToastVariant = 'default' | 'positive' | 'warning';
+type ThemeMode = 'dark' | 'light';
 
 interface ChToastElementLike extends HTMLElement {
   variant: ToastVariant;
@@ -52,10 +55,60 @@ interface ChToastElementLike extends HTMLElement {
 }
 
 const MAX_ACTIVE_TOASTS = 3;
+const THEME_STORAGE_KEY = 'sanguche:theme';
 
 function formatDaysShort(value: number): string {
   const num = Number.isInteger(value) ? String(value) : String(value).replace('.', ',');
   return `${num} ${value === 1 ? 'día hábil' : 'días hábiles'}`;
+}
+
+function countActiveAdvancedSettings(profile: PlannerProfile): number {
+  return (
+    (profile.schedule.kind === 'shift' || profile.schedule.preset !== 'lv' ? 1 : 0) +
+    (profile.visperas.sep17 !== 'normal' ||
+    profile.visperas.dec24 !== 'normal' ||
+    profile.visperas.dec31 !== 'normal'
+      ? 1
+      : 0) +
+    (profile.remotePack !== 'none' ? 1 : 0) +
+    (profile.enforceArt70 ? 1 : 0) +
+    (profile.blackoutMonths.length > 0 ? 1 : 0) +
+    (profile.lockedDates.length > 0 ? 1 : 0)
+  );
+}
+
+function applyDocumentTheme(nextTheme: ThemeMode): void {
+  if (typeof document === 'undefined') {
+    return;
+  }
+  if (nextTheme === 'light') {
+    document.documentElement.setAttribute('data-theme', 'light');
+  } else {
+    document.documentElement.removeAttribute('data-theme');
+  }
+}
+
+function readStoredTheme(): ThemeMode | null {
+  if (typeof window === 'undefined') {
+    return null;
+  }
+  try {
+    const raw = window.localStorage.getItem(THEME_STORAGE_KEY);
+    return raw === 'dark' || raw === 'light' ? raw : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredTheme(nextTheme: ThemeMode): void {
+  if (typeof window === 'undefined') {
+    return;
+  }
+  try {
+    window.localStorage.setItem(THEME_STORAGE_KEY, nextTheme);
+  } catch {
+    // Ignore storage errors in restricted browsing modes.
+  }
 }
 
 async function copyTextToClipboard(text: string): Promise<boolean> {
@@ -72,10 +125,13 @@ async function copyTextToClipboard(text: string): Promise<boolean> {
 
 export function PlannerApp({ year }: PlannerAppProps): ReactNode {
   const [profile, setProfile] = useState<PlannerProfile>(() => DEFAULT_PLANNER_PROFILE(year));
-  const [theme, setTheme] = useState<'dark' | 'light'>('dark');
+  const [theme, setTheme] = useState<ThemeMode>('light');
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [highlightedMonth, setHighlightedMonth] = useState<number | null>(null);
   const [syncVersion, setSyncVersion] = useState(0);
   const hasHydratedRef = useRef(false);
   const skipNextPersistRef = useRef(false);
+  const highlightTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const toastRegionRef = useRef<ComponentRef<typeof ChToastRegion>>(null);
 
   const pushToast = useCallback((message: string, variant: ToastVariant = 'positive'): void => {
@@ -113,10 +169,18 @@ export function PlannerApp({ year }: PlannerAppProps): ReactNode {
 
     let cancelled = false;
     const hash = window.location.hash;
+    const storedTheme = readStoredTheme();
 
     queueMicrotask(() => {
       if (cancelled) {
         return;
+      }
+
+      if (storedTheme) {
+        setTheme(storedTheme);
+        applyDocumentTheme(storedTheme);
+      } else {
+        applyDocumentTheme('light');
       }
 
       if (hash.startsWith('#plan=')) {
@@ -153,6 +217,14 @@ export function PlannerApp({ year }: PlannerAppProps): ReactNode {
       cancelled = true;
     };
   }, [year, pushToast]);
+
+  useEffect(() => {
+    return () => {
+      if (highlightTimerRef.current !== null) {
+        clearTimeout(highlightTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (typeof window === 'undefined') {
@@ -198,6 +270,28 @@ export function PlannerApp({ year }: PlannerAppProps): ReactNode {
     [profile, holidayDataset, remoteOverlay],
   );
 
+  const daysByDate = useMemo(() => {
+    const map = new Map<IsoDate, ResolvedDay>();
+    for (const day of plan.days) {
+      map.set(day.date, day);
+    }
+    return map;
+  }, [plan.days]);
+
+  const plannedBreakDates = useMemo(() => {
+    const set = new Set<IsoDate>();
+    for (const block of plan.plannedBreaks) {
+      let cursor = block.startDate;
+      while (cursor <= block.endDate) {
+        set.add(cursor);
+        cursor = addDays(cursor, 1);
+      }
+    }
+    return set;
+  }, [plan.plannedBreaks]);
+
+  const activeAdvancedCount = useMemo(() => countActiveAdvancedSettings(profile), [profile]);
+
   const handleUpdateProfile = useCallback(
     (updater: (prev: PlannerProfile) => PlannerProfile): void => {
       setProfile((prev) => updater(prev));
@@ -215,14 +309,9 @@ export function PlannerApp({ year }: PlannerAppProps): ReactNode {
 
   const handleToggleTheme = useCallback((): void => {
     setTheme((prev) => {
-      const next = prev === 'dark' ? 'light' : 'dark';
-      if (typeof document !== 'undefined') {
-        if (next === 'light') {
-          document.documentElement.setAttribute('data-theme', 'light');
-        } else {
-          document.documentElement.removeAttribute('data-theme');
-        }
-      }
+      const next: ThemeMode = prev === 'dark' ? 'light' : 'dark';
+      applyDocumentTheme(next);
+      writeStoredTheme(next);
       return next;
     });
   }, []);
@@ -277,6 +366,23 @@ export function PlannerApp({ year }: PlannerAppProps): ReactNode {
     },
     [year],
   );
+
+  const handleJumpToMonth = useCallback((month: number): void => {
+    setHighlightedMonth(month);
+    if (highlightTimerRef.current !== null) {
+      clearTimeout(highlightTimerRef.current);
+    }
+    highlightTimerRef.current = setTimeout(() => {
+      setHighlightedMonth(null);
+    }, 2200);
+
+    if (typeof document !== 'undefined') {
+      document.getElementById(`calendar-month-${month}`)?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'center',
+      });
+    }
+  }, []);
 
   const handleShare = useCallback((): void => {
     try {
@@ -355,15 +461,24 @@ export function PlannerApp({ year }: PlannerAppProps): ReactNode {
 
   return (
     <div className="flex flex-col gap-6">
-      <HeroKpiBar
+      <SiteTopBar
         year={year}
-        optimizationMode={profile.optimizationMode}
-        enforceArt70={profile.enforceArt70}
         kpis={plan.kpis}
         theme={theme}
-        onModeChange={handleModeChange}
         onYearLinkClick={handleYearLinkClick}
         onToggleTheme={handleToggleTheme}
+      />
+
+      <HeroKpiBar
+        year={year}
+        profile={profile}
+        syncVersion={syncVersion}
+        activeAdvancedCount={activeAdvancedCount}
+        kpis={plan.kpis}
+        onUpdateProfile={handleUpdateProfile}
+        onOpenAdvanced={() => setDrawerOpen(true)}
+        onShare={handleShare}
+        onDownloadIcs={handleDownloadIcs}
       />
 
       <div className="ch-container flex flex-col gap-8 px-4 sm:px-6">
@@ -377,26 +492,12 @@ export function PlannerApp({ year }: PlannerAppProps): ReactNode {
           </div>
         ) : null}
 
-        <ExportBar
-          year={year}
-          hasPlannedBreaks={plan.plannedBreaks.length > 0}
-          onShare={handleShare}
-          onDownloadIcs={handleDownloadIcs}
-          onCopyRequest={handleCopyRequest}
-          onReset={handleReset}
-        />
-
-        <CustomizationPanel
-          profile={profile}
-          syncVersion={syncVersion}
-          onUpdateProfile={handleUpdateProfile}
-          onModeChange={handleModeChange}
-        />
-
         <TopSandwiches
           year={year}
           opportunities={plan.topSandwiches}
+          daysByDate={daysByDate}
           onToggleSandwich={handleToggleSandwich}
+          onJumpToMonth={handleJumpToMonth}
         />
 
         {plan.plannedBreaks.length > 0 ? (
@@ -404,26 +505,30 @@ export function PlannerApp({ year }: PlannerAppProps): ReactNode {
             <h2 id="planned-breaks-heading" className="text-xl font-bold sm:text-2xl">
               Descansos planificados ({plan.plannedBreaks.length})
             </h2>
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-              {plan.plannedBreaks.map((block) => (
-                <ChCard key={block.id}>
-                  <div className="flex flex-col gap-1.5 p-4 text-sm">
+            <div className="ch-panel p-4 sm:p-5">
+              <ChTimeline>
+                {plan.plannedBreaks.map((block) => (
+                  <li key={block.id} className="pb-1 text-sm">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="font-bold" style={{ color: 'var(--text)' }}>
+                      <time
+                        dateTime={block.startDate}
+                        className="font-bold"
+                        style={{ color: 'var(--text)' }}
+                      >
                         {formatDateEsCL(block.startDate, { shortMonth: true })} –{' '}
                         {formatDateEsCL(block.endDate, { shortMonth: true })}
-                      </span>
+                      </time>
                       <ChBadge variant={block.multiplier >= 3 ? 'positive' : 'default'}>
                         {block.totalDays} días libres · {block.multiplier.toFixed(1)}×
                       </ChBadge>
                     </div>
-                    <p className="text-xs sm:text-sm" style={{ color: 'var(--accent)' }}>
+                    <p className="mt-1 text-xs sm:text-sm" style={{ color: 'var(--accent)' }}>
                       Pides {formatDaysShort(block.ptoCost)}
                       {block.adminPtoCost > 0
                         ? ` (${block.legalPtoCost} legales + ${block.adminPtoCost} adm.)`
                         : ''}
                     </p>
-                    <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                    <p className="mt-0.5 text-xs" style={{ color: 'var(--text-muted)' }}>
                       Retorno:{' '}
                       {block.returnToWorkDate
                         ? formatDateEsCL(block.returnToWorkDate, {
@@ -432,19 +537,39 @@ export function PlannerApp({ year }: PlannerAppProps): ReactNode {
                           })
                         : `primer día hábil de ${year + 1}`}
                     </p>
-                  </div>
-                </ChCard>
-              ))}
+                  </li>
+                ))}
+              </ChTimeline>
             </div>
           </section>
         ) : null}
+
+        <CustomizationPanel
+          profile={profile}
+          syncVersion={syncVersion}
+          drawerOpen={drawerOpen}
+          onDrawerOpenChange={setDrawerOpen}
+          onUpdateProfile={handleUpdateProfile}
+          onModeChange={handleModeChange}
+        />
 
         <YearCalendar
           year={year}
           days={plan.days}
           blackoutMonths={profile.blackoutMonths}
           showRemoteLegend={profile.remotePack !== 'none'}
+          plannedBreakDates={plannedBreakDates}
+          highlightedMonth={highlightedMonth}
           onToggleDay={handleToggleDay}
+        />
+
+        <ExportBar
+          year={year}
+          hasPlannedBreaks={plan.plannedBreaks.length > 0}
+          onShare={handleShare}
+          onDownloadIcs={handleDownloadIcs}
+          onCopyRequest={handleCopyRequest}
+          onReset={handleReset}
         />
       </div>
 
