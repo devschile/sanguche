@@ -202,7 +202,11 @@ export function PlannerApp({ year }: PlannerAppProps): ReactNode {
         }
       } else {
         const stored = loadStoredProfile(year);
-        setProfile(stored ?? DEFAULT_PLANNER_PROFILE(year));
+        if (stored) {
+          setProfile(stored);
+        } else {
+          setProfile((prev) => (prev.year === year ? prev : DEFAULT_PLANNER_PROFILE(year)));
+        }
       }
 
       hasHydratedRef.current = true;

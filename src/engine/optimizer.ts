@@ -1010,21 +1010,22 @@ export function optimizePlan(
     );
   }
 
-  const lockedPto = new Set<number>(selectedPto);
-  const maxxingOutcome = solveVacacionesMaxxing({
-    baseDays,
-    lockedPto,
-    legalDays: profile.legalDays,
-    adminDays: profile.adminDays,
-    maxxingDays: profile.maxxingDays,
-    maxxingWindowStart: profile.maxxingWindowStart,
-    enforceArt70: profile.enforceArt70,
-    overBudget,
-  });
-
   // Step 2 & Step 3: Art. 70 + mode optimization
   const art70Set = new Set<number>();
+  let vacacionesMaxxingSummary: PlanResult['vacacionesMaxxing'];
   if (profile.optimizationMode === 'vacaciones-maxxing') {
+    const lockedPto = new Set<number>(selectedPto);
+    const maxxingOutcome = solveVacacionesMaxxing({
+      baseDays,
+      lockedPto,
+      legalDays: profile.legalDays,
+      adminDays: profile.adminDays,
+      maxxingDays: profile.maxxingDays,
+      maxxingWindowStart: profile.maxxingWindowStart,
+      enforceArt70: profile.enforceArt70,
+      overBudget,
+    });
+    vacacionesMaxxingSummary = maxxingOutcome.summary;
     for (const warning of maxxingOutcome.warnings) {
       warnings.push(warning);
     }
@@ -1035,6 +1036,17 @@ export function optimizePlan(
       selectedPto.add(idx);
     }
   } else {
+    const fullBudgetDays = profile.legalDays + profile.adminDays;
+    const effectiveTargetDays = Math.min(fullBudgetDays, profile.maxxingDays ?? fullBudgetDays);
+    vacacionesMaxxingSummary = {
+      fullBudgetDays,
+      effectiveTargetDays,
+      usingFullBudget: effectiveTargetDays >= fullBudgetDays,
+      selectedWindow: null,
+      options: [],
+      sweetSpots: [],
+    };
+
     // Step 2: Art. 70 Código del Trabajo (10 contiguous working days as legal PTO)
     if (profile.enforceArt70 && hasAnyWorkdays) {
       if (profile.legalDays < 10) {
@@ -1119,7 +1131,7 @@ export function optimizePlan(
     breaks,
     plannedBreaks,
     topSandwiches,
-    vacacionesMaxxing: maxxingOutcome.summary,
+    vacacionesMaxxing: vacacionesMaxxingSummary,
     kpis,
     warnings,
   };

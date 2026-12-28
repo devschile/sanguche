@@ -766,6 +766,7 @@ describe('PlannerApp Spanish (es-CL) UI integration', () => {
 
     // Invalid paste & drag-drop are completely rejected
     for (const badPaste of ['-10', '+5', '12.5', '1e3', 'abc', '0']) {
+      legalInput.setSelectionRange(0, legalInput.value.length);
       fireEvent.paste(legalInput, {
         clipboardData: { getData: () => badPaste },
       });
