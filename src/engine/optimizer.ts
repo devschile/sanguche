@@ -1022,6 +1022,7 @@ export function optimizePlan(
       adminDays: profile.adminDays,
       maxxingDays: profile.maxxingDays,
       maxxingWindowStart: profile.maxxingWindowStart,
+      maxxingAllowedMonths: profile.maxxingAllowedMonths,
       enforceArt70: profile.enforceArt70,
       overBudget,
     });

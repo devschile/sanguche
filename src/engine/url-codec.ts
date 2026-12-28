@@ -121,6 +121,9 @@ export function encodePlanToHash(profile: PlannerProfile): string {
   if (validated.maxxingWindowStart !== defaults.maxxingWindowStart) {
     payload.maxxingWindowStart = validated.maxxingWindowStart;
   }
+  if (validated.maxxingAllowedMonths.length > 0) {
+    payload.maxxingAllowedMonths = [...validated.maxxingAllowedMonths].sort((a, b) => a - b);
+  }
   if (Object.keys(normalizedOverrides).length > 0) {
     payload.manualOverrides = normalizedOverrides;
   }
@@ -186,6 +189,9 @@ export function decodePlanFromHash(hash: string, expectedYear: SupportedYear): D
     ...(payload.maxxingDays !== undefined ? { maxxingDays: payload.maxxingDays } : {}),
     ...(payload.maxxingWindowStart !== undefined
       ? { maxxingWindowStart: payload.maxxingWindowStart }
+      : {}),
+    ...(payload.maxxingAllowedMonths !== undefined
+      ? { maxxingAllowedMonths: payload.maxxingAllowedMonths }
       : {}),
     ...(payload.manualOverrides !== undefined ? { manualOverrides: payload.manualOverrides } : {}),
   };

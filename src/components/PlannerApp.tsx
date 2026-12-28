@@ -304,6 +304,7 @@ export function PlannerApp({ year }: PlannerAppProps): ReactNode {
           next.enforceArt70 !== prev.enforceArt70 ||
           next.optimizationMode !== prev.optimizationMode ||
           next.maxxingDays !== prev.maxxingDays ||
+          next.maxxingAllowedMonths !== prev.maxxingAllowedMonths ||
           next.schedule !== prev.schedule ||
           next.visperas !== prev.visperas ||
           next.blackoutMonths !== prev.blackoutMonths ||

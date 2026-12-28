@@ -116,6 +116,7 @@ export interface PlannerProfile {
   optimizationMode: OptimizationMode;
   maxxingDays: number | null;
   maxxingWindowStart: IsoDate | null;
+  maxxingAllowedMonths: number[];
   manualOverrides: Record<IsoDate, ManualOverrideState>;
 }
 
@@ -140,6 +141,13 @@ export const PlannerProfileSchema = z.object({
   optimizationMode: OptimizationModeSchema,
   maxxingDays: z.number().int().min(1).max(50).nullable().default(null),
   maxxingWindowStart: IsoDateSchema.nullable().default(null),
+  maxxingAllowedMonths: z
+    .array(z.number().int().min(1).max(12))
+    .max(12)
+    .refine((months) => new Set(months).size === months.length, {
+      message: 'Allowed months must not contain duplicates',
+    })
+    .default([]),
   manualOverrides: z
     .record(IsoDateSchema, ManualOverrideStateSchema)
     .refine((overrides) => Object.keys(overrides).length <= 366, {
@@ -189,6 +197,7 @@ export function DEFAULT_PLANNER_PROFILE(year: SupportedYear): PlannerProfile {
     optimizationMode: 'max-multiplier',
     maxxingDays: null,
     maxxingWindowStart: null,
+    maxxingAllowedMonths: [],
     manualOverrides: {},
   };
 }

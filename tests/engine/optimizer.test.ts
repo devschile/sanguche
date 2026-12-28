@@ -497,6 +497,75 @@ describe('vacaciones-maxxing optimization mode', () => {
     expect(clamped.kpis.ptoUsedTotal).toBe(5);
   });
 
+  it('restricts maxxing windows to maxxingAllowedMonths (hard filter, no fallback)', () => {
+    const unrestricted = optimizePlan(
+      { ...DEFAULT_PLANNER_PROFILE(2027), optimizationMode: 'vacaciones-maxxing' },
+      dataset2027,
+    );
+    expect(unrestricted.vacacionesMaxxing.selectedWindow?.startDate).toBe('2027-09-17');
+
+    // Allowing Sep+Oct keeps the 25-day Sep 17 window
+    const sepOct = optimizePlan(
+      {
+        ...DEFAULT_PLANNER_PROFILE(2027),
+        optimizationMode: 'vacaciones-maxxing',
+        maxxingAllowedMonths: [9, 10],
+      },
+      dataset2027,
+    );
+    expect(sepOct.vacacionesMaxxing.selectedWindow?.startDate).toBe('2027-09-17');
+    expect(sepOct.vacacionesMaxxing.selectedWindow?.endDate).toBe('2027-10-11');
+    expect(sepOct.kpis.ptoUsedTotal).toBe(15);
+
+    // January-only forces a January window and charges PTO only inside January
+    const janOnly = optimizePlan(
+      {
+        ...DEFAULT_PLANNER_PROFILE(2027),
+        optimizationMode: 'vacaciones-maxxing',
+        maxxingAllowedMonths: [1],
+      },
+      dataset2027,
+    );
+    expect(janOnly.vacacionesMaxxing.selectedWindow).not.toBeNull();
+    expect(janOnly.vacacionesMaxxing.selectedWindow?.startDate).toBe('2027-01-01');
+    expect(janOnly.vacacionesMaxxing.selectedWindow?.endDate).toBe('2027-01-24');
+    expect(janOnly.vacacionesMaxxing.selectedWindow?.totalDaysOff).toBe(24);
+    expect(
+      janOnly.vacacionesMaxxing.selectedWindow?.ptoDates.every((d) => d.startsWith('2027-01')),
+    ).toBe(true);
+
+    // Options grid also respects the filter
+    const decOnly = optimizePlan(
+      {
+        ...DEFAULT_PLANNER_PROFILE(2027),
+        optimizationMode: 'vacaciones-maxxing',
+        maxxingAllowedMonths: [12],
+      },
+      dataset2027,
+    );
+    expect(decOnly.vacacionesMaxxing.selectedWindow?.startDate).toBe('2027-12-04');
+    expect(decOnly.vacacionesMaxxing.selectedWindow?.endDate).toBe('2027-12-27');
+    expect(
+      decOnly.vacacionesMaxxing.options.every((opt) => opt.startDate.startsWith('2027-12')),
+    ).toBe(true);
+
+    // A filter that leaves no workable window yields null + warning (no fallback to other months)
+    const none = optimizePlan(
+      {
+        ...DEFAULT_PLANNER_PROFILE(2027),
+        optimizationMode: 'vacaciones-maxxing',
+        maxxingAllowedMonths: [2],
+        blackoutMonths: [2],
+      },
+      dataset2027,
+    );
+    expect(none.vacacionesMaxxing.selectedWindow).toBeNull();
+    expect(none.vacacionesMaxxing.options).toEqual([]);
+    expect(none.warnings).toContain(
+      'Ninguna racha cabe en los meses permitidos. Amplía los meses seleccionados o quita el filtro.',
+    );
+  });
+
   it('honors explicit maxxingWindowStart (inside or outside top 5) and falls back if invalidated', () => {
     const base = optimizePlan(
       { ...DEFAULT_PLANNER_PROFILE(2027), optimizationMode: 'vacaciones-maxxing' },
