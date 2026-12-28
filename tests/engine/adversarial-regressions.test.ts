@@ -6,7 +6,12 @@ import { DEFAULT_PLANNER_PROFILE, type OptimizationMode, type PlannerProfile } f
 describe('adversarial regressions — Art. 70 half-day víspera & admin/legal split', () => {
   const dataset2028 = getHolidayDataset(2028);
 
-  const modes: readonly OptimizationMode[] = ['max-multiplier', 'pure-sandwiches', 'distributed'];
+  const modes: readonly OptimizationMode[] = [
+    'max-multiplier',
+    'pure-sandwiches',
+    'distributed',
+    'vacaciones-maxxing',
+  ];
 
   it.each(modes)(
     'never overflows legalDays or breaks remaining-budget invariants under 2028 4x4 + Art. 70 + half-day vísperas (%s)',
@@ -60,6 +65,21 @@ describe('adversarial regressions — Art. 70 half-day víspera & admin/legal sp
       {
         ...DEFAULT_PLANNER_PROFILE(2028),
         schedule: {
+          kind: 'shift',
+          preset: '14x14',
+          onDays: 14,
+          offDays: 14,
+          anchorDate: '2028-12-31',
+        },
+        legalDays: 15,
+        adminDays: 3,
+        enforceArt70: true,
+        visperas: { sep17: 'half', dec24: 'half', dec31: 'half' },
+        optimizationMode: 'vacaciones-maxxing',
+      },
+      {
+        ...DEFAULT_PLANNER_PROFILE(2028),
+        schedule: {
           kind: 'weekly',
           preset: 'custom',
           workdays: [1, 2, 3, 4, 5, 6, 7],
@@ -69,6 +89,19 @@ describe('adversarial regressions — Art. 70 half-day víspera & admin/legal sp
         enforceArt70: true,
         visperas: { sep17: 'half', dec24: 'half', dec31: 'half' },
         optimizationMode: 'max-multiplier',
+      },
+      {
+        ...DEFAULT_PLANNER_PROFILE(2028),
+        schedule: {
+          kind: 'weekly',
+          preset: 'custom',
+          workdays: [1, 2, 3, 4, 5, 6, 7],
+        },
+        legalDays: 15,
+        adminDays: 3,
+        enforceArt70: true,
+        visperas: { sep17: 'half', dec24: 'half', dec31: 'half' },
+        optimizationMode: 'vacaciones-maxxing',
       },
     ];
 

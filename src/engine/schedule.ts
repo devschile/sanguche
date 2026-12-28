@@ -10,19 +10,8 @@ import type {
   RemoteOverlayDataset,
   ResolvedDay,
   VisperaMode,
-  WorkSchedule,
 } from '@/types';
-import { diffDays, formatIsoDate, getIsoWeekday, getYearDays, parseIsoDate } from './calendar';
-
-function isBaseWorkday(date: IsoDate, weekday: IsoWeekday, schedule: WorkSchedule): boolean {
-  if (schedule.kind === 'weekly') {
-    return schedule.workdays.includes(weekday);
-  }
-  const cycle = schedule.onDays + schedule.offDays;
-  const delta = diffDays(schedule.anchorDate, date);
-  const position = ((delta % cycle) + cycle) % cycle;
-  return position < schedule.onDays;
-}
+import { diffDays, formatIsoDate, getIsoWeekday, getYearDays } from './calendar';
 
 function isHolidayActiveForProfile(holiday: HolidayRecord, profile: PlannerProfile): boolean {
   if (holiday.scope === 'national') {
@@ -48,20 +37,6 @@ function holidayCategory(holiday: HolidayRecord): DayCategory {
     return 'holiday-bank';
   }
   return 'holiday-national';
-}
-
-function getVisperaModeForDate(date: IsoDate, profile: PlannerProfile): VisperaMode | null {
-  const { year } = profile;
-  if (date === formatIsoDate(year, 9, 17)) {
-    return profile.visperas.sep17;
-  }
-  if (date === formatIsoDate(year, 12, 24)) {
-    return profile.visperas.dec24;
-  }
-  if (date === formatIsoDate(year, 12, 31)) {
-    return profile.visperas.dec31;
-  }
-  return null;
 }
 
 export function resolveBaseCalendar(
@@ -99,15 +74,35 @@ export function resolveBaseCalendar(
     profile.remotePack !== 'none' && profile.remoteOverlayMode === 'highlight-overlaps';
 
   const yearDates = getYearDays(profile.year);
+  const startWeekday = getIsoWeekday(yearDates[0]);
+  const sep17Date = formatIsoDate(profile.year, 9, 17);
+  const dec24Date = formatIsoDate(profile.year, 12, 24);
+  const dec31Date = formatIsoDate(profile.year, 12, 31);
 
-  return yearDates.map((date) => {
-    const { month, day } = parseIsoDate(date);
-    const weekday = getIsoWeekday(date);
-    const workdayBase = isBaseWorkday(date, weekday, profile.schedule);
+  const schedule = profile.schedule;
+  const shiftCycle = schedule.kind === 'shift' ? schedule.onDays + schedule.offDays : 0;
+  const shiftStartDelta =
+    schedule.kind === 'shift' ? diffDays(schedule.anchorDate, yearDates[0]) : 0;
+
+  return yearDates.map((date, idx) => {
+    const month = Number(date.slice(5, 7));
+    const day = Number(date.slice(8, 10));
+    const weekday = (((startWeekday - 1 + idx) % 7) + 1) as IsoWeekday;
+    const workdayBase =
+      schedule.kind === 'weekly'
+        ? schedule.workdays.includes(weekday)
+        : (((shiftStartDelta + idx) % shiftCycle) + shiftCycle) % shiftCycle < schedule.onDays;
     const holiday = activeHolidaysByDate.get(date) ?? null;
     const remoteHoliday = remoteHolidaysByDate.get(date) ?? null;
     const lockedEntry = lockedByDate.get(date) ?? null;
-    const visperaMode = getVisperaModeForDate(date, profile);
+    const visperaMode: VisperaMode | null =
+      date === sep17Date
+        ? profile.visperas.sep17
+        : date === dec24Date
+          ? profile.visperas.dec24
+          : date === dec31Date
+            ? profile.visperas.dec31
+            : null;
     const isBlackout = blackoutSet.has(month);
 
     let category: DayCategory = workdayBase ? 'workday' : 'rest';

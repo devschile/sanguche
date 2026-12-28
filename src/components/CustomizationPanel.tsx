@@ -8,7 +8,6 @@ import {
   ChDivider,
   ChDrawer,
   ChInput,
-  ChNumberInput,
   ChSegmentedControl,
   ChSelect,
   ChSwitch,
@@ -27,18 +26,21 @@ import {
   type ShiftPreset,
   type VisperaMode,
 } from '@/types';
+import { DaysNumberInput } from './DaysNumberInput';
 
 export interface CustomizationPanelProps {
   profile: PlannerProfile;
-  syncVersion: number;
   drawerOpen: boolean;
   onDrawerOpenChange: (open: boolean) => void;
   onUpdateProfile: (updater: (prev: PlannerProfile) => PlannerProfile) => void;
   onModeChange: (mode: OptimizationMode) => void;
 }
 
+type SectionLayout = 'drawer' | 'accordion';
+
 const OPTIMIZATION_OPTIONS: Array<{ label: string; value: OptimizationMode }> = [
   { label: 'Máximo multiplicador (exprimir al máximo)', value: 'max-multiplier' },
+  { label: 'Vacaciones maxxing (todo de corrido)', value: 'vacaciones-maxxing' },
   { label: 'Solo sánguches puros (1 día → 4 días)', value: 'pure-sandwiches' },
   { label: 'Recarga distribuida (escapadas todo el año)', value: 'distributed' },
 ];
@@ -103,16 +105,13 @@ const ACCORDION_ITEMS = [
   { value: 'rules-locked', title: 'Art. 70, meses bloqueados y fechas fijas' },
 ];
 
-function clampInt(raw: string, min: number, max: number, fallback: number): number {
-  const parsed = Number.parseInt(raw, 10);
-  if (Number.isNaN(parsed)) {
-    return fallback;
-  }
-  return Math.max(min, Math.min(max, parsed));
-}
-
 function isOptimizationMode(value: string): value is OptimizationMode {
-  return value === 'max-multiplier' || value === 'pure-sandwiches' || value === 'distributed';
+  return (
+    value === 'max-multiplier' ||
+    value === 'pure-sandwiches' ||
+    value === 'distributed' ||
+    value === 'vacaciones-maxxing'
+  );
 }
 
 function isVisperaMode(value: string): value is VisperaMode {
@@ -129,14 +128,12 @@ function isRemoteOverlayMode(value: string): value is RemoteOverlayMode {
 
 export function CustomizationPanel({
   profile,
-  syncVersion,
   drawerOpen,
   onDrawerOpenChange,
   onUpdateProfile,
   onModeChange,
 }: CustomizationPanelProps): ReactNode {
   const [openAccordion, setOpenAccordion] = useState<string | undefined>(undefined);
-  const [shiftPresetVersion, setShiftPresetVersion] = useState(0);
 
   const [newLockedDateInput, setNewLockedDateInput] = useState<string | null>(null);
   const newLockedDate =
@@ -147,14 +144,6 @@ export function CustomizationPanel({
   const [newLockedKind, setNewLockedKind] = useState<LockedDateEntry['kind']>('company-off');
   const [lockedError, setLockedError] = useState<string | null>(null);
 
-  const handleAdminDays = (raw: string): void => {
-    if (raw.trim() === '') {
-      return;
-    }
-    const nextValue = clampInt(raw, 0, 10, profile.adminDays);
-    onUpdateProfile((prev) => ({ ...prev, adminDays: nextValue }));
-  };
-
   const handleScheduleKindChange = (kind: string): void => {
     if (kind === 'weekly') {
       onUpdateProfile((prev) => ({
@@ -162,7 +151,6 @@ export function CustomizationPanel({
         schedule: { kind: 'weekly', preset: 'lv', workdays: [1, 2, 3, 4, 5] },
       }));
     } else if (kind === 'shift') {
-      setShiftPresetVersion((v) => v + 1);
       onUpdateProfile((prev) => ({
         ...prev,
         schedule: {
@@ -245,11 +233,11 @@ export function CustomizationPanel({
     }));
   };
 
-  const renderScheduleSection = (): ReactNode => (
+  const renderScheduleSection = (layout: SectionLayout): ReactNode => (
     <div className="flex flex-col gap-4 pt-2">
       <ChSegmentedControl
         label="Tipo de jornada"
-        name="schedule-kind"
+        name={`schedule-kind-${layout}`}
         size="sm"
         options={SCHEDULE_KIND_OPTIONS}
         value={profile.schedule.kind}
@@ -352,7 +340,6 @@ export function CustomizationPanel({
                   type="button"
                   aria-pressed={active}
                   onClick={() => {
-                    setShiftPresetVersion((v) => v + 1);
                     onUpdateProfile((prev) => ({
                       ...prev,
                       schedule: {
@@ -388,93 +375,58 @@ export function CustomizationPanel({
             })}
           </div>
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <ChNumberInput
-              key={`shift-on-${syncVersion}-${shiftPresetVersion}`}
+          <div
+            data-testid={`shift-inputs-grid-${layout}`}
+            className={
+              layout === 'drawer'
+                ? 'grid grid-cols-1 gap-3'
+                : 'grid grid-cols-1 gap-3 md:grid-cols-3'
+            }
+          >
+            <DaysNumberInput
               label="Días trabajando"
+              name={`shift-on-days-${layout}`}
+              data-testid={`input-shift-on-${layout}`}
               min={1}
               max={60}
-              step={1}
-              value={String(profile.schedule.onDays)}
-              onChInput={(event) => {
-                const raw = event.detail;
-                if (typeof raw === 'string' && raw.trim() !== '') {
-                  onUpdateProfile((prev) => {
-                    if (prev.schedule.kind !== 'shift') {
-                      return prev;
-                    }
-                    return {
-                      ...prev,
-                      schedule: {
-                        ...prev.schedule,
-                        preset: 'custom',
-                        onDays: clampInt(raw, 1, 60, prev.schedule.onDays),
-                      },
-                    };
-                  });
-                }
-              }}
-              onChChange={(event) => {
-                const raw = event.detail;
-                if (typeof raw === 'string' && raw.trim() !== '') {
-                  onUpdateProfile((prev) => {
-                    if (prev.schedule.kind !== 'shift') {
-                      return prev;
-                    }
-                    return {
-                      ...prev,
-                      schedule: {
-                        ...prev.schedule,
-                        preset: 'custom',
-                        onDays: clampInt(raw, 1, 60, prev.schedule.onDays),
-                      },
-                    };
-                  });
-                }
+              value={profile.schedule.onDays}
+              onValueChange={(nextValue) => {
+                onUpdateProfile((prev) => {
+                  if (prev.schedule.kind !== 'shift') {
+                    return prev;
+                  }
+                  return {
+                    ...prev,
+                    schedule: {
+                      ...prev.schedule,
+                      preset: 'custom',
+                      onDays: nextValue,
+                    },
+                  };
+                });
               }}
             />
-            <ChNumberInput
-              key={`shift-off-${syncVersion}-${shiftPresetVersion}`}
+            <DaysNumberInput
               label="Días de descanso"
+              name={`shift-off-days-${layout}`}
+              data-testid={`input-shift-off-${layout}`}
               min={1}
               max={60}
-              step={1}
-              value={String(profile.schedule.offDays)}
-              onChInput={(event) => {
-                const raw = event.detail;
-                if (typeof raw === 'string' && raw.trim() !== '') {
-                  onUpdateProfile((prev) => {
-                    if (prev.schedule.kind !== 'shift') {
-                      return prev;
-                    }
-                    return {
-                      ...prev,
-                      schedule: {
-                        ...prev.schedule,
-                        preset: 'custom',
-                        offDays: clampInt(raw, 1, 60, prev.schedule.offDays),
-                      },
-                    };
-                  });
-                }
-              }}
-              onChChange={(event) => {
-                const raw = event.detail;
-                if (typeof raw === 'string' && raw.trim() !== '') {
-                  onUpdateProfile((prev) => {
-                    if (prev.schedule.kind !== 'shift') {
-                      return prev;
-                    }
-                    return {
-                      ...prev,
-                      schedule: {
-                        ...prev.schedule,
-                        preset: 'custom',
-                        offDays: clampInt(raw, 1, 60, prev.schedule.offDays),
-                      },
-                    };
-                  });
-                }
+              value={profile.schedule.offDays}
+              onValueChange={(nextValue) => {
+                onUpdateProfile((prev) => {
+                  if (prev.schedule.kind !== 'shift') {
+                    return prev;
+                  }
+                  return {
+                    ...prev,
+                    schedule: {
+                      ...prev.schedule,
+                      preset: 'custom',
+                      offDays: nextValue,
+                    },
+                  };
+                });
               }}
             />
             <ChInput
@@ -505,9 +457,14 @@ export function CustomizationPanel({
     </div>
   );
 
-  const renderVisperasAndRemoteSection = (): ReactNode => (
+  const renderVisperasAndRemoteSection = (layout: SectionLayout): ReactNode => (
     <div className="flex flex-col gap-4 pt-2">
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+      <div
+        data-testid={`visperas-grid-${layout}`}
+        className={
+          layout === 'drawer' ? 'grid grid-cols-1 gap-3' : 'grid grid-cols-1 gap-3 lg:grid-cols-3'
+        }
+      >
         <ChSelect
           label="Víspera 17 de septiembre"
           options={VISPERA_OPTIONS}
@@ -561,7 +518,14 @@ export function CustomizationPanel({
 
       <ChDivider />
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+      <div
+        data-testid={`remote-grid-${layout}`}
+        className={
+          layout === 'drawer' || profile.remotePack === 'none'
+            ? 'grid grid-cols-1 gap-3'
+            : 'grid grid-cols-1 gap-3 md:grid-cols-2'
+        }
+      >
         <ChSelect
           label="Trabajo remoto desde Chile (feriados del cliente)"
           options={REMOTE_PACK_OPTIONS}
@@ -593,7 +557,7 @@ export function CustomizationPanel({
     </div>
   );
 
-  const renderRulesAndLockedSection = (): ReactNode => (
+  const renderRulesAndLockedSection = (layout: SectionLayout): ReactNode => (
     <div className="flex flex-col gap-4 pt-2">
       <ChSwitch
         label="Exigir bloque continuo de 10 días hábiles legales (Art. 70 Código del Trabajo)"
@@ -611,7 +575,12 @@ export function CustomizationPanel({
           Meses bloqueados (excluir de sugerencias automáticas)
         </span>
         <div
-          className="grid grid-cols-3 gap-1.5 sm:grid-cols-6"
+          data-testid={`blackout-grid-${layout}`}
+          className={
+            layout === 'drawer'
+              ? 'grid grid-cols-3 gap-1.5'
+              : 'grid grid-cols-3 gap-1.5 sm:grid-cols-6'
+          }
           role="group"
           aria-label="Meses bloqueados"
         >
@@ -658,7 +627,12 @@ export function CustomizationPanel({
           </p>
         </div>
 
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div
+          data-testid={`locked-date-grid-${layout}`}
+          className={
+            layout === 'drawer' ? 'grid grid-cols-1 gap-3' : 'grid grid-cols-1 gap-3 lg:grid-cols-3'
+          }
+        >
           <ChInput
             label="Fecha"
             type="date"
@@ -790,7 +764,7 @@ export function CustomizationPanel({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,0.8fr)]">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-[minmax(0,1.6fr)_minmax(0,0.8fr)]">
           <ChSelect
             label="Modo de optimización"
             name="optimization-mode"
@@ -804,25 +778,16 @@ export function CustomizationPanel({
             }}
           />
 
-          <ChNumberInput
-            key={`admin-days-${syncVersion}`}
+          <DaysNumberInput
             label="Días administrativos"
             name="admin-days"
             data-testid="input-admin-days"
             min={0}
             max={10}
-            step={1}
-            value={String(profile.adminDays)}
+            value={profile.adminDays}
             hint="0 a 10 · priorizados en puentes de 1 día"
-            onChInput={(event) => {
-              if (typeof event.detail === 'string') {
-                handleAdminDays(event.detail);
-              }
-            }}
-            onChChange={(event) => {
-              if (typeof event.detail === 'string') {
-                handleAdminDays(event.detail);
-              }
+            onValueChange={(nextValue) => {
+              onUpdateProfile((prev) => ({ ...prev, adminDays: nextValue }));
             }}
           />
         </div>
@@ -851,9 +816,9 @@ export function CustomizationPanel({
               setOpenAccordion(typeof event.detail === 'string' ? event.detail : undefined);
             }}
           >
-            <div slot="panel-schedule">{renderScheduleSection()}</div>
-            <div slot="panel-visperas-remote">{renderVisperasAndRemoteSection()}</div>
-            <div slot="panel-rules-locked">{renderRulesAndLockedSection()}</div>
+            <div slot="panel-schedule">{renderScheduleSection('accordion')}</div>
+            <div slot="panel-visperas-remote">{renderVisperasAndRemoteSection('accordion')}</div>
+            <div slot="panel-rules-locked">{renderRulesAndLockedSection('accordion')}</div>
           </ChAccordion>
         </div>
       </div>
@@ -875,21 +840,21 @@ export function CustomizationPanel({
             <h4 className="mb-2 text-sm font-bold" style={{ color: 'var(--text)' }}>
               Jornada laboral y turnos
             </h4>
-            {renderScheduleSection()}
+            {renderScheduleSection('drawer')}
           </section>
           <ChDivider />
           <section>
             <h4 className="mb-2 text-sm font-bold" style={{ color: 'var(--text)' }}>
               Vísperas y feriados remotos
             </h4>
-            {renderVisperasAndRemoteSection()}
+            {renderVisperasAndRemoteSection('drawer')}
           </section>
           <ChDivider />
           <section>
             <h4 className="mb-2 text-sm font-bold" style={{ color: 'var(--text)' }}>
               Art. 70, bloqueos y fechas fijas
             </h4>
-            {renderRulesAndLockedSection()}
+            {renderRulesAndLockedSection('drawer')}
           </section>
         </div>
         <div slot="footer">

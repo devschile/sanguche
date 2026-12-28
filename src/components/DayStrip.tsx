@@ -11,6 +11,7 @@ export interface DayStripProps {
   ptoDates: readonly IsoDate[];
   daysByDate: ReadonlyMap<IsoDate, ResolvedDay>;
   label?: string;
+  maxTiles?: number;
 }
 
 const WEEKDAY_SHORT_ES = ['L', 'M', 'Mi', 'J', 'V', 'S', 'D'] as const;
@@ -120,8 +121,9 @@ export function DayStrip({
   ptoDates,
   daysByDate,
   label = 'Secuencia de días del descanso',
+  maxTiles: maxTilesOverride,
 }: DayStripProps): ReactNode {
-  const maxTiles = size === 'lg' ? MAX_TILES_LG : MAX_TILES_SM;
+  const maxTiles = maxTilesOverride ?? (size === 'lg' ? MAX_TILES_LG : MAX_TILES_SM);
   const ptoSet = new Set<IsoDate>(ptoDates);
   const allDates = collectDatesInRange(startDate, endDate, maxTiles + 1);
   const truncated = allDates.length > maxTiles;

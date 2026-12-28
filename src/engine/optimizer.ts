@@ -10,6 +10,7 @@ import type {
 } from '@/types';
 import { formatDateEsCL } from './calendar';
 import { computePlanKpis, extractBreakBlocks } from './kpis';
+import { solveVacacionesMaxxing } from './maxxing';
 import { resolveBaseCalendar } from './schedule';
 
 function toUnits(cost: number): number {
@@ -1009,50 +1010,87 @@ export function optimizePlan(
     );
   }
 
-  // Step 2: Art. 70 Código del Trabajo (10 contiguous working days as legal PTO)
+  // Step 2 & Step 3: Art. 70 + mode optimization
   const art70Set = new Set<number>();
-  if (profile.enforceArt70 && hasAnyWorkdays) {
-    if (profile.legalDays < 10) {
-      warnings.push(
-        'El Art. 70 del Código del Trabajo exige un bloque continuo de al menos 10 días hábiles de feriado legal, pero tu saldo legal actual es menor a 10 días.',
-      );
-    } else if (!overBudget) {
-      const windowIndices = findArt70Window(
-        baseDays,
-        lockedUnits,
-        legalBudgetUnits,
-        totalBudgetUnits,
-      );
-      if (windowIndices !== null) {
-        let extraUnits = 0;
-        for (const idx of windowIndices) {
-          art70Set.add(idx);
-          if (!selectedPto.has(idx)) {
-            selectedPto.add(idx);
-            extraUnits += toUnits(baseDays[idx].ptoCost);
-          }
-        }
-        remainingUnits -= extraUnits;
-      } else {
+  let vacacionesMaxxingSummary: PlanResult['vacacionesMaxxing'];
+  if (profile.optimizationMode === 'vacaciones-maxxing') {
+    const lockedPto = new Set<number>(selectedPto);
+    const maxxingOutcome = solveVacacionesMaxxing({
+      baseDays,
+      lockedPto,
+      legalDays: profile.legalDays,
+      adminDays: profile.adminDays,
+      maxxingDays: profile.maxxingDays,
+      maxxingWindowStart: profile.maxxingWindowStart,
+      enforceArt70: profile.enforceArt70,
+      overBudget,
+    });
+    vacacionesMaxxingSummary = maxxingOutcome.summary;
+    for (const warning of maxxingOutcome.warnings) {
+      warnings.push(warning);
+    }
+    for (const idx of maxxingOutcome.art70Indices) {
+      art70Set.add(idx);
+    }
+    for (const idx of maxxingOutcome.extraPtoIndices) {
+      selectedPto.add(idx);
+    }
+  } else {
+    const fullBudgetDays = profile.legalDays + profile.adminDays;
+    const effectiveTargetDays = Math.min(fullBudgetDays, profile.maxxingDays ?? fullBudgetDays);
+    vacacionesMaxxingSummary = {
+      fullBudgetDays,
+      effectiveTargetDays,
+      usingFullBudget: effectiveTargetDays >= fullBudgetDays,
+      selectedWindow: null,
+      options: [],
+      sweetSpots: [],
+    };
+
+    // Step 2: Art. 70 Código del Trabajo (10 contiguous working days as legal PTO)
+    if (profile.enforceArt70 && hasAnyWorkdays) {
+      if (profile.legalDays < 10) {
         warnings.push(
-          'No fue posible ubicar un bloque continuo de 10 días hábiles para el Art. 70 con tus meses bloqueados, días fijados y saldo actual.',
+          'El Art. 70 del Código del Trabajo exige un bloque continuo de al menos 10 días hábiles de feriado legal, pero tu saldo legal actual es menor a 10 días.',
         );
+      } else if (!overBudget) {
+        const windowIndices = findArt70Window(
+          baseDays,
+          lockedUnits,
+          legalBudgetUnits,
+          totalBudgetUnits,
+        );
+        if (windowIndices !== null) {
+          let extraUnits = 0;
+          for (const idx of windowIndices) {
+            art70Set.add(idx);
+            if (!selectedPto.has(idx)) {
+              selectedPto.add(idx);
+              extraUnits += toUnits(baseDays[idx].ptoCost);
+            }
+          }
+          remainingUnits -= extraUnits;
+        } else {
+          warnings.push(
+            'No fue posible ubicar un bloque continuo de 10 días hábiles para el Art. 70 con tus meses bloqueados, días fijados y saldo actual.',
+          );
+        }
       }
     }
-  }
 
-  // Step 3: Optimize remaining budget according to selected mode
-  if (remainingUnits > 0 && !overBudget && hasAnyWorkdays) {
-    let extraPto: number[];
-    if (profile.optimizationMode === 'max-multiplier') {
-      extraPto = solveMaxMultiplierDp(baseDays, selectedPto, remainingUnits);
-    } else if (profile.optimizationMode === 'pure-sandwiches') {
-      extraPto = solvePureSandwiches(baseDays, selectedPto, remainingUnits);
-    } else {
-      extraPto = solveDistributed(baseDays, selectedPto, remainingUnits);
-    }
-    for (const idx of extraPto) {
-      selectedPto.add(idx);
+    // Step 3: Optimize remaining budget according to selected mode
+    if (remainingUnits > 0 && !overBudget && hasAnyWorkdays) {
+      let extraPto: number[];
+      if (profile.optimizationMode === 'max-multiplier') {
+        extraPto = solveMaxMultiplierDp(baseDays, selectedPto, remainingUnits);
+      } else if (profile.optimizationMode === 'pure-sandwiches') {
+        extraPto = solvePureSandwiches(baseDays, selectedPto, remainingUnits);
+      } else {
+        extraPto = solveDistributed(baseDays, selectedPto, remainingUnits);
+      }
+      for (const idx of extraPto) {
+        selectedPto.add(idx);
+      }
     }
   }
 
@@ -1093,6 +1131,7 @@ export function optimizePlan(
     breaks,
     plannedBreaks,
     topSandwiches,
+    vacacionesMaxxing: vacacionesMaxxingSummary,
     kpis,
     warnings,
   };
