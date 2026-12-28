@@ -1,44 +1,128 @@
 'use client';
 
-import Link from 'next/link';
 import type { ReactNode } from 'react';
-import { ChBadge, ChSegmentedControl, ChStat } from '@devschile/chucao/react';
-import { SUPPORTED_YEARS, type OptimizationMode, type PlanKpis, type SupportedYear } from '@/types';
+import { ChBadge, ChButton, ChNumberInput, ChSelect, ChStat } from '@devschile/chucao/react';
+import {
+  CHILE_REGIONS,
+  type ChileRegionCode,
+  type IsoDate,
+  type PlanKpis,
+  type PlannerProfile,
+  type SupportedYear,
+  type WorkSchedule,
+} from '@/types';
 
 export interface HeroKpiBarProps {
   year: SupportedYear;
-  optimizationMode: OptimizationMode;
-  enforceArt70: boolean;
+  profile: PlannerProfile;
+  syncVersion: number;
+  activeAdvancedCount: number;
   kpis: PlanKpis;
-  theme: 'dark' | 'light';
-  onModeChange: (mode: OptimizationMode) => void;
-  onYearLinkClick: (targetYear: SupportedYear) => void;
-  onToggleTheme: () => void;
+  onUpdateProfile: (updater: (prev: PlannerProfile) => PlannerProfile) => void;
+  onOpenAdvanced: () => void;
+  onShare: () => void;
+  onDownloadIcs: () => void;
 }
 
-const MODE_OPTIONS: Array<{ label: string; value: OptimizationMode }> = [
-  { label: 'Máximo multiplicador', value: 'max-multiplier' },
-  { label: 'Solo sánguches puros', value: 'pure-sandwiches' },
-  { label: 'Recarga distribuida', value: 'distributed' },
+const REGION_OPTIONS = CHILE_REGIONS.map((region) => ({
+  label: region.label,
+  value: region.code,
+}));
+
+const BASE_QUICK_SCHEDULE_OPTIONS = [
+  { label: 'L–V', value: 'lv' },
+  { label: 'L–S', value: 'ls' },
+  { label: 'L–J (4 días)', value: 'lj' },
+  { label: 'Turno 4×4', value: 'shift-4x4' },
+  { label: 'Turno 7×7', value: 'shift-7x7' },
+  { label: 'Turno 14×14', value: 'shift-14x14' },
 ];
 
 function formatDaysNumber(value: number): string {
   return Number.isInteger(value) ? String(value) : String(value).replace('.', ',');
 }
 
-function isOptimizationMode(value: string): value is OptimizationMode {
-  return value === 'max-multiplier' || value === 'pure-sandwiches' || value === 'distributed';
+function clampLegalDays(raw: string, fallback: number): number {
+  const parsed = Number.parseInt(raw, 10);
+  if (Number.isNaN(parsed)) {
+    return fallback;
+  }
+  return Math.max(0, Math.min(40, parsed));
+}
+
+function isRegionCode(value: string): value is ChileRegionCode {
+  return CHILE_REGIONS.some((region) => region.code === value);
+}
+
+function getQuickScheduleValue(schedule: WorkSchedule): string {
+  if (schedule.kind === 'weekly') {
+    if (schedule.preset === 'lv' || schedule.preset === 'ls' || schedule.preset === 'lj') {
+      return schedule.preset;
+    }
+    return 'custom';
+  }
+  if (schedule.preset === '4x4' || schedule.preset === '7x7' || schedule.preset === '14x14') {
+    return `shift-${schedule.preset}`;
+  }
+  return 'custom';
+}
+
+function scheduleFromQuickValue(value: string, prev: PlannerProfile): WorkSchedule | null {
+  switch (value) {
+    case 'lv':
+      return { kind: 'weekly', preset: 'lv', workdays: [1, 2, 3, 4, 5] };
+    case 'ls':
+      return { kind: 'weekly', preset: 'ls', workdays: [1, 2, 3, 4, 5, 6] };
+    case 'lj':
+      return { kind: 'weekly', preset: 'lj', workdays: [1, 2, 3, 4] };
+    case 'shift-4x4':
+      return {
+        kind: 'shift',
+        preset: '4x4',
+        onDays: 4,
+        offDays: 4,
+        anchorDate:
+          prev.schedule.kind === 'shift'
+            ? prev.schedule.anchorDate
+            : (`${prev.year}-01-01` as IsoDate),
+      };
+    case 'shift-7x7':
+      return {
+        kind: 'shift',
+        preset: '7x7',
+        onDays: 7,
+        offDays: 7,
+        anchorDate:
+          prev.schedule.kind === 'shift'
+            ? prev.schedule.anchorDate
+            : (`${prev.year}-01-01` as IsoDate),
+      };
+    case 'shift-14x14':
+      return {
+        kind: 'shift',
+        preset: '14x14',
+        onDays: 14,
+        offDays: 14,
+        anchorDate:
+          prev.schedule.kind === 'shift'
+            ? prev.schedule.anchorDate
+            : (`${prev.year}-01-01` as IsoDate),
+      };
+    default:
+      return null;
+  }
 }
 
 export function HeroKpiBar({
   year,
-  optimizationMode,
-  enforceArt70,
+  profile,
+  syncVersion,
+  activeAdvancedCount,
   kpis,
-  theme,
-  onModeChange,
-  onYearLinkClick,
-  onToggleTheme,
+  onUpdateProfile,
+  onOpenAdvanced,
+  onShare,
+  onDownloadIcs,
 }: HeroKpiBarProps): ReactNode {
   const usedSplitHint =
     kpis.ptoUsedAdmin > 0
@@ -51,137 +135,306 @@ export function HeroKpiBar({
       : `${formatDaysNumber(kpis.ptoRemainingLegal)} legales disponibles`;
 
   const multiplierFormatted = kpis.multiplier > 0 ? `${kpis.multiplier.toFixed(1)}×` : '0.0×';
+  const quickScheduleValue = getQuickScheduleValue(profile.schedule);
+  const quickScheduleOptions =
+    quickScheduleValue === 'custom'
+      ? [...BASE_QUICK_SCHEDULE_OPTIONS, { label: 'Personalizada', value: 'custom' }]
+      : BASE_QUICK_SCHEDULE_OPTIONS;
+
+  const isOfficePresetActive =
+    profile.schedule.kind === 'weekly' &&
+    profile.schedule.preset === 'lv' &&
+    profile.remotePack === 'none' &&
+    !profile.includeBankHoliday &&
+    !profile.enforceArt70;
+
+  const isRemoteUsActive = profile.remotePack === 'us';
+  const isShift7x7Active = profile.schedule.kind === 'shift' && profile.schedule.preset === '7x7';
+
+  const ratioDenominator = Math.max(kpis.totalFreeDaysAchieved, kpis.ptoUsedTotal, 1);
+  const usedPercent = Math.min(100, Math.round((kpis.ptoUsedTotal / ratioDenominator) * 100));
+
+  const showBadges = kpis.overBudget || profile.enforceArt70;
 
   return (
     <section
-      aria-label="Resumen del plan y controles rápidos"
-      className="sticky top-0 z-20 border-b px-4 py-3 backdrop-blur-md sm:px-6"
-      style={{
-        backgroundColor: 'color-mix(in srgb, var(--bg) 86%, transparent)',
-        borderColor: 'var(--border)',
-      }}
+      aria-label="Resumen del plan y configuración rápida"
+      className="ch-container px-4 pt-6 pb-2 sm:px-6 sm:pt-8"
     >
-      <div className="ch-container flex flex-col gap-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <nav aria-label="Selector de año" className="inline-flex items-center gap-1.5">
-              {SUPPORTED_YEARS.map((itemYear) => {
-                const isActive = itemYear === year;
-                return (
-                  <Link
-                    key={itemYear}
-                    href={`/${itemYear}`}
-                    onClick={() => {
-                      if (!isActive) {
-                        onYearLinkClick(itemYear);
-                      }
-                    }}
-                    aria-current={isActive ? 'page' : undefined}
-                    className="rounded-full border px-3 py-1 text-sm font-semibold transition-colors"
-                    style={
-                      isActive
-                        ? {
-                            backgroundColor: 'var(--accent)',
-                            borderColor: 'var(--accent)',
-                            color: 'var(--color-accent-text)',
-                          }
-                        : {
-                            backgroundColor: 'var(--surface)',
-                            borderColor: 'var(--border)',
-                            color: 'var(--text)',
-                          }
-                    }
-                  >
-                    {itemYear}
-                  </Link>
-                );
-              })}
-            </nav>
-
-            <button
-              type="button"
-              onClick={onToggleTheme}
-              aria-label={theme === 'dark' ? 'Cambiar a tema claro' : 'Cambiar a tema oscuro'}
-              className="rounded-full border px-3 py-1 text-xs font-semibold transition-colors"
-              style={{
-                backgroundColor: 'var(--surface)',
-                borderColor: 'var(--border)',
-                color: 'var(--text-muted)',
-              }}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
+        <div className="flex flex-col gap-5 lg:col-span-7">
+          <div>
+            <h1 className="text-3xl font-bold tracking-tight sm:text-4xl lg:text-[2.5rem] lg:leading-[1.12]">
+              {kpis.ptoUsedTotal > 0
+                ? `Convierte ${formatDaysNumber(kpis.ptoUsedTotal)} ${kpis.ptoUsedTotal === 1 ? 'día' : 'días'} en ${kpis.totalFreeDaysAchieved} días libres en ${year}`
+                : `Optimiza tus feriados y vacaciones en Chile ${year}`}
+            </h1>
+            <p
+              className="mt-3 max-w-xl text-sm leading-relaxed sm:text-base"
+              style={{ color: 'var(--text-muted)' }}
             >
-              {theme === 'dark' ? 'Tema claro' : 'Tema oscuro'}
-            </button>
+              Planifica tus vacaciones y feriados de Chile según tu jornada, turnos, región o
+              calendario remoto. Sin login.
+            </p>
           </div>
 
-          <div className="max-w-full overflow-x-auto pb-0.5">
-            <ChSegmentedControl
-              label="Modo de optimización rápido"
-              name="quick-optimization-mode"
-              size="sm"
-              options={MODE_OPTIONS}
-              value={optimizationMode}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(0,0.9fr)_minmax(0,0.95fr)_minmax(0,1.25fr)_auto] xl:items-end">
+            <ChNumberInput
+              key={`legal-days-${syncVersion}`}
+              label="Vacaciones legales"
+              name="legal-days"
+              data-testid="input-legal-days"
+              min={0}
+              max={40}
+              step={1}
+              value={String(profile.legalDays)}
+              onChInput={(event) => {
+                if (typeof event.detail === 'string' && event.detail.trim() !== '') {
+                  const nextValue = clampLegalDays(event.detail, profile.legalDays);
+                  onUpdateProfile((prev) => ({ ...prev, legalDays: nextValue }));
+                }
+              }}
               onChChange={(event) => {
-                const nextValue = event.detail;
-                if (typeof nextValue === 'string' && isOptimizationMode(nextValue)) {
-                  onModeChange(nextValue);
+                if (typeof event.detail === 'string' && event.detail.trim() !== '') {
+                  const nextValue = clampLegalDays(event.detail, profile.legalDays);
+                  onUpdateProfile((prev) => ({ ...prev, legalDays: nextValue }));
                 }
               }}
             />
+
+            <ChSelect
+              label="Jornada"
+              name="quick-schedule"
+              options={quickScheduleOptions}
+              value={quickScheduleValue}
+              onChChange={(event) => {
+                if (typeof event.detail !== 'string') {
+                  return;
+                }
+                const nextValue = event.detail;
+                onUpdateProfile((prev) => {
+                  const nextSchedule = scheduleFromQuickValue(nextValue, prev);
+                  if (!nextSchedule) {
+                    return prev;
+                  }
+                  return { ...prev, schedule: nextSchedule };
+                });
+              }}
+            />
+
+            <ChSelect
+              label="Región / Comuna"
+              name="chile-region"
+              data-testid="select-region"
+              options={REGION_OPTIONS}
+              value={profile.region}
+              onChChange={(event) => {
+                if (typeof event.detail === 'string' && isRegionCode(event.detail)) {
+                  const nextRegion = event.detail;
+                  onUpdateProfile((prev) => ({ ...prev, region: nextRegion }));
+                }
+              }}
+            />
+
+            <div className="sm:self-end xl:pb-0.5">
+              <ChButton variant="secondary" size="sm" onChClick={onOpenAdvanced}>
+                {activeAdvancedCount > 0 ? `Más ajustes (${activeAdvancedCount})` : 'Más ajustes'}
+              </ChButton>
+            </div>
+          </div>
+
+          <div
+            className="flex flex-wrap items-center gap-2"
+            role="group"
+            aria-label="Perfiles rápidos"
+          >
+            <button
+              type="button"
+              className="ch-preset-chip"
+              aria-pressed={isOfficePresetActive}
+              onClick={() =>
+                onUpdateProfile((prev) => ({
+                  ...prev,
+                  schedule: { kind: 'weekly', preset: 'lv', workdays: [1, 2, 3, 4, 5] },
+                  remotePack: 'none',
+                  includeBankHoliday: false,
+                  enforceArt70: false,
+                }))
+              }
+            >
+              <span className="ch-preset-dot" aria-hidden="true" />
+              Oficina L–V
+            </button>
+
+            <button
+              type="button"
+              className="ch-preset-chip"
+              aria-pressed={isRemoteUsActive}
+              onClick={() =>
+                onUpdateProfile((prev) => ({
+                  ...prev,
+                  remotePack: prev.remotePack === 'us' ? 'none' : 'us',
+                }))
+              }
+            >
+              <span className="ch-preset-dot" aria-hidden="true" />
+              Remoto EE.UU.
+            </button>
+
+            <button
+              type="button"
+              className="ch-preset-chip"
+              aria-pressed={isShift7x7Active}
+              onClick={() =>
+                onUpdateProfile((prev) => ({
+                  ...prev,
+                  schedule:
+                    prev.schedule.kind === 'shift' && prev.schedule.preset === '7x7'
+                      ? { kind: 'weekly', preset: 'lv', workdays: [1, 2, 3, 4, 5] }
+                      : {
+                          kind: 'shift',
+                          preset: '7x7',
+                          onDays: 7,
+                          offDays: 7,
+                          anchorDate: `${prev.year}-01-01` as IsoDate,
+                        },
+                }))
+              }
+            >
+              <span className="ch-preset-dot" aria-hidden="true" />
+              Turnos 7×7
+            </button>
+
+            <button
+              type="button"
+              className="ch-preset-chip"
+              aria-pressed={profile.includeBankHoliday}
+              onClick={() =>
+                onUpdateProfile((prev) => ({
+                  ...prev,
+                  includeBankHoliday: !prev.includeBankHoliday,
+                }))
+              }
+            >
+              <span className="ch-preset-dot" aria-hidden="true" />
+              Bancario
+            </button>
+
+            <button
+              type="button"
+              className="ch-preset-chip"
+              aria-pressed={profile.enforceArt70}
+              onClick={() =>
+                onUpdateProfile((prev) => ({
+                  ...prev,
+                  enforceArt70: !prev.enforceArt70,
+                }))
+              }
+            >
+              <span className="ch-preset-dot" aria-hidden="true" />
+              Art. 70
+            </button>
           </div>
         </div>
 
-        <div
-          className="grid grid-cols-2 gap-2.5 lg:grid-cols-4"
-          data-testid="kpi-summary-bar"
-          aria-live="polite"
+        <aside
+          className="ch-panel flex flex-col gap-4 p-5 lg:col-span-5"
+          aria-label="Resumen de métricas"
         >
-          <ChStat
-            label="Días pedidos"
-            value={formatDaysNumber(kpis.ptoUsedTotal)}
-            hint={usedSplitHint}
-            tone="default"
-            data-testid="kpi-pto-used"
-          />
-          <ChStat
-            label="Días libres logrados"
-            value={String(kpis.totalFreeDaysAchieved)}
-            hint={`Racha máx.: ${kpis.longestBreakDays} días`}
-            tone="default"
-            data-testid="kpi-free-days"
-          />
-          <ChStat
-            label="Multiplicador"
-            value={multiplierFormatted}
-            hint={`${kpis.totalYearFreeDays} días libres en ${year}`}
-            tone="default"
-            data-testid="kpi-multiplier"
-          />
-          <ChStat
-            label="Saldo restante"
-            value={formatDaysNumber(kpis.ptoRemainingTotal)}
-            hint={remainingSplitHint}
-            tone="default"
-            data-testid="kpi-pto-remaining"
-          />
-        </div>
+          <div className="flex flex-col gap-2.5" data-testid="kpi-summary-bar" aria-live="polite">
+            <div style={{ color: 'var(--accent)' }}>
+              <ChStat
+                label="Multiplicador"
+                value={multiplierFormatted}
+                hint={`${kpis.totalYearFreeDays} días libres en ${year}`}
+                tone="default"
+                data-testid="kpi-multiplier"
+              />
+            </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          {kpis.overBudget ? (
-            <ChBadge variant="warning" data-testid="badge-over-budget">
-              Presupuesto excedido
-            </ChBadge>
-          ) : null}
-          {enforceArt70 ? (
-            <ChBadge
-              variant={kpis.art70Satisfied ? 'positive' : 'warning'}
-              data-testid="badge-art70"
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+              <ChStat
+                label="Días libres logrados"
+                value={String(kpis.totalFreeDaysAchieved)}
+                hint={`Racha máx.: ${kpis.longestBreakDays} días`}
+                tone="default"
+                data-testid="kpi-free-days"
+              />
+              <ChStat
+                label="Días pedidos"
+                value={formatDaysNumber(kpis.ptoUsedTotal)}
+                hint={usedSplitHint}
+                tone="default"
+                data-testid="kpi-pto-used"
+              />
+            </div>
+
+            <ChStat
+              label="Saldo restante"
+              value={formatDaysNumber(kpis.ptoRemainingTotal)}
+              hint={remainingSplitHint}
+              tone="default"
+              data-testid="kpi-pto-remaining"
+            />
+          </div>
+
+          <div className="flex flex-col gap-1.5" aria-hidden="true">
+            <div className="flex items-center justify-between text-xs font-semibold tabular-nums">
+              <span style={{ color: 'var(--accent)' }}>
+                {formatDaysNumber(kpis.ptoUsedTotal)}d pedidos
+              </span>
+              <span style={{ color: 'var(--color-status-positive)' }}>
+                {kpis.totalFreeDaysAchieved}d libres
+              </span>
+            </div>
+            <div
+              className="flex h-2 w-full overflow-hidden rounded-full"
+              style={{ backgroundColor: 'var(--color-status-positive-background)' }}
             >
-              {kpis.art70Satisfied
-                ? 'Art. 70 cumplido (10 días continuos)'
-                : 'Art. 70 pendiente (10 días continuos)'}
-            </ChBadge>
+              <div
+                style={{
+                  width: `${usedPercent}%`,
+                  backgroundColor: 'var(--accent)',
+                }}
+              />
+              <div
+                style={{
+                  width: `${Math.max(0, 100 - usedPercent)}%`,
+                  backgroundColor: 'var(--color-status-positive)',
+                }}
+              />
+            </div>
+          </div>
+
+          {showBadges ? (
+            <div className="flex flex-wrap items-center gap-2">
+              {kpis.overBudget ? (
+                <ChBadge variant="warning" data-testid="badge-over-budget">
+                  Presupuesto excedido
+                </ChBadge>
+              ) : null}
+              {profile.enforceArt70 ? (
+                <ChBadge
+                  variant={kpis.art70Satisfied ? 'positive' : 'warning'}
+                  data-testid="badge-art70"
+                >
+                  {kpis.art70Satisfied
+                    ? 'Art. 70 cumplido (10 días continuos)'
+                    : 'Art. 70 pendiente (10 días continuos)'}
+                </ChBadge>
+              ) : null}
+            </div>
           ) : null}
-        </div>
+
+          <div className="flex flex-wrap items-center gap-2 pt-1">
+            <ChButton variant="primary" size="sm" onChClick={onShare}>
+              Compartir enlace
+            </ChButton>
+            <ChButton variant="secondary" size="sm" onChClick={onDownloadIcs}>
+              Descargar .ics
+            </ChButton>
+          </div>
+        </aside>
       </div>
     </section>
   );

@@ -26,25 +26,6 @@ export const metadata: Metadata = {
 export default function HomePage(): ReactNode {
   return (
     <div className="flex min-h-dvh flex-col">
-      <header className="ch-container px-4 pt-8 pb-4 sm:px-6">
-        <p
-          className="text-xs font-semibold uppercase tracking-widest"
-          style={{ color: 'var(--accent)' }}
-        >
-          devsChile · Planificador abierto de feriados
-        </p>
-        <h1 className="mt-1 text-3xl font-bold tracking-tight sm:text-4xl">
-          Sánguche {DEFAULT_YEAR}
-        </h1>
-        <p
-          className="mt-2 max-w-2xl text-sm leading-relaxed sm:text-base"
-          style={{ color: 'var(--text-muted)' }}
-        >
-          Exprime tus días hábiles de vacaciones y feriados en Chile. Personaliza tu jornada, turnos
-          rotativos, región, feriado bancario o calendario remoto y exporta tu plan en un clic.
-        </p>
-      </header>
-
       <main className="flex-1">
         <PlannerApp key={DEFAULT_YEAR} year={DEFAULT_YEAR} />
       </main>

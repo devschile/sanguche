@@ -57,12 +57,17 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: '#100a1c',
+  themeColor: '#f6f3fa',
 };
 
 export default function RootLayout({ children }: { children: ReactNode }): ReactNode {
   return (
-    <html lang="es-CL" className={`${firaSans.variable} ${inconsolata.variable}`}>
+    <html
+      lang="es-CL"
+      data-theme="light"
+      suppressHydrationWarning
+      className={`${firaSans.variable} ${inconsolata.variable}`}
+    >
       <body>{children}</body>
     </html>
   );

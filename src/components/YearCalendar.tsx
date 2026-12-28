@@ -1,7 +1,7 @@
 'use client';
 
-import type { CSSProperties, KeyboardEvent, ReactNode } from 'react';
-import { ChBadge, ChCard } from '@devschile/chucao/react';
+import { useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
+import { ChBadge } from '@devschile/chucao/react';
 import { addDays, formatDateEsCL, MONTH_NAMES_ES } from '@/engine';
 import type { DayCategory, IsoDate, ResolvedDay, SupportedYear } from '@/types';
 
@@ -10,8 +10,12 @@ export interface YearCalendarProps {
   days: readonly ResolvedDay[];
   blackoutMonths: readonly number[];
   showRemoteLegend: boolean;
+  plannedBreakDates?: ReadonlySet<IsoDate>;
+  highlightedMonth?: number | null;
   onToggleDay: (day: ResolvedDay) => void;
 }
+
+type CalendarFilter = 'all' | 'breaks' | 'holidays';
 
 const WEEKDAY_HEADERS = [
   { short: 'L', full: 'Lunes' },
@@ -119,6 +123,29 @@ function getDayStyle(day: ResolvedDay): CSSProperties {
   }
 }
 
+function getStreakClass(
+  day: ResolvedDay,
+  plannedBreakDates: ReadonlySet<IsoDate> | undefined,
+): string {
+  if (!plannedBreakDates || !plannedBreakDates.has(day.date)) {
+    return '';
+  }
+
+  const prevInStreak = day.weekday > 1 && plannedBreakDates.has(addDays(day.date, -1));
+  const nextInStreak = day.weekday < 7 && plannedBreakDates.has(addDays(day.date, 1));
+
+  if (prevInStreak && nextInStreak) {
+    return 'ch-streak-mid';
+  }
+  if (prevInStreak) {
+    return 'ch-streak-end';
+  }
+  if (nextInStreak) {
+    return 'ch-streak-start';
+  }
+  return '';
+}
+
 function buildDayAccessibleLabel(day: ResolvedDay, toggleable: boolean): string {
   const parts: string[] = [
     formatDateEsCL(day.date, { includeWeekday: true, includeYear: true }),
@@ -152,8 +179,12 @@ export function YearCalendar({
   days,
   blackoutMonths,
   showRemoteLegend,
+  plannedBreakDates,
+  highlightedMonth,
   onToggleDay,
 }: YearCalendarProps): ReactNode {
+  const [filter, setFilter] = useState<CalendarFilter>('all');
+
   const months: ResolvedDay[][] = Array.from({ length: 12 }, () => []);
   for (const day of days) {
     months[day.month - 1].push(day);
@@ -193,30 +224,91 @@ export function YearCalendar({
     }
   };
 
+  const monthEntries = months.map((monthDays, monthIndex) => {
+    const monthNumber = monthIndex + 1;
+    const monthHolidays = monthDays.filter(
+      (d) =>
+        d.category === 'holiday-national' ||
+        d.category === 'holiday-irrenunciable' ||
+        d.category === 'holiday-regional' ||
+        d.category === 'holiday-bank',
+    );
+    const hasPlannedBreak = monthDays.some((d) => plannedBreakDates?.has(d.date) || d.isPto);
+    return {
+      monthNumber,
+      monthName: MONTH_NAMES_ES[monthIndex],
+      monthDays,
+      monthHolidays,
+      hasPlannedBreak,
+    };
+  });
+
+  const visibleMonths = monthEntries.filter((entry) => {
+    if (filter === 'breaks') {
+      return entry.hasPlannedBreak;
+    }
+    if (filter === 'holidays') {
+      return entry.monthHolidays.length > 0;
+    }
+    return true;
+  });
+
+  const breakMonthCount = monthEntries.filter((entry) => entry.hasPlannedBreak).length;
+  const holidayMonthCount = monthEntries.filter((entry) => entry.monthHolidays.length > 0).length;
+
   return (
     <section
       aria-labelledby="year-calendar-heading"
       className="flex flex-col gap-4"
       data-calendar-root="true"
     >
-      <div className="flex flex-col gap-2">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 id="year-calendar-heading" className="text-xl font-bold sm:text-2xl">
-            Calendario interactivo {year}
-          </h2>
-          <p className="text-xs sm:text-sm" style={{ color: 'var(--text-muted)' }}>
-            Haz clic en cualquier día hábil para pedir o quitar vacaciones manualmente.
-          </p>
+      <div className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 id="year-calendar-heading" className="text-xl font-bold sm:text-2xl">
+              Calendario interactivo {year}
+            </h2>
+            <p className="mt-0.5 text-xs sm:text-sm" style={{ color: 'var(--text-muted)' }}>
+              Haz clic en cualquier día hábil para pedir o quitar vacaciones manualmente.
+            </p>
+          </div>
+
+          <div
+            className="flex flex-wrap items-center gap-1.5"
+            role="group"
+            aria-label="Filtrar meses del calendario"
+          >
+            <button
+              type="button"
+              className="ch-preset-chip"
+              aria-pressed={filter === 'all'}
+              onClick={() => setFilter('all')}
+            >
+              Todos (12)
+            </button>
+            <button
+              type="button"
+              className="ch-preset-chip"
+              aria-pressed={filter === 'breaks'}
+              onClick={() => setFilter('breaks')}
+            >
+              Con descansos ({breakMonthCount})
+            </button>
+            <button
+              type="button"
+              className="ch-preset-chip"
+              aria-pressed={filter === 'holidays'}
+              onClick={() => setFilter('holidays')}
+            >
+              Con feriados ({holidayMonthCount})
+            </button>
+          </div>
         </div>
 
         <ul
           aria-label="Leyenda del calendario"
-          className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border px-3 py-2.5 text-xs"
-          style={{
-            backgroundColor: 'var(--surface)',
-            borderColor: 'var(--border)',
-            color: 'var(--text-muted)',
-          }}
+          className="ch-panel flex flex-wrap items-center gap-x-4 gap-y-2 px-3 py-2.5 text-xs"
+          style={{ color: 'var(--text-muted)' }}
         >
           <li className="inline-flex items-center gap-1.5">
             <span
@@ -286,25 +378,24 @@ export function YearCalendar({
         </ul>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-        {months.map((monthDays, monthIndex) => {
-          const monthNumber = monthIndex + 1;
-          const monthName = MONTH_NAMES_ES[monthIndex];
-          const firstWeekday = monthDays[0]?.weekday ?? 1;
-          const leadingBlanks = firstWeekday - 1;
-          const isBlackout = blackoutMonths.includes(monthNumber);
-          const monthHolidays = monthDays.filter(
-            (d) =>
-              d.category === 'holiday-national' ||
-              d.category === 'holiday-irrenunciable' ||
-              d.category === 'holiday-regional' ||
-              d.category === 'holiday-bank',
-          );
+      {visibleMonths.length === 0 ? (
+        <div className="ch-panel p-6 text-center text-sm" style={{ color: 'var(--text-muted)' }}>
+          No hay meses que coincidan con este filtro. Cambia a &laquo;Todos (12)&raquo; para ver el
+          año completo.
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+          {visibleMonths.map(({ monthNumber, monthName, monthDays, monthHolidays }) => {
+            const firstWeekday = monthDays[0]?.weekday ?? 1;
+            const leadingBlanks = firstWeekday - 1;
+            const isBlackout = blackoutMonths.includes(monthNumber);
+            const isHighlighted = highlightedMonth === monthNumber;
 
-          return (
-            <ChCard key={monthNumber}>
+            return (
               <div
-                className="flex h-full flex-col gap-2.5 p-3.5"
+                key={monthNumber}
+                id={`calendar-month-${monthNumber}`}
+                className={`ch-panel flex h-full flex-col gap-2.5 p-4 transition-shadow ${isHighlighted ? 'ch-month-highlight' : ''}`}
                 style={isBlackout ? { opacity: 0.78 } : undefined}
               >
                 <div className="flex items-center justify-between gap-2">
@@ -342,6 +433,7 @@ export function YearCalendar({
                     const toggleable = isToggleableDay(day);
                     const ariaLabel = buildDayAccessibleLabel(day, toggleable);
                     const dayStyle = getDayStyle(day);
+                    const streakClass = getStreakClass(day, plannedBreakDates);
 
                     return (
                       <button
@@ -349,6 +441,7 @@ export function YearCalendar({
                         type="button"
                         data-date={day.date}
                         data-category={day.category}
+                        data-toggleable={toggleable ? 'true' : undefined}
                         aria-label={ariaLabel}
                         aria-pressed={toggleable ? day.isPto : undefined}
                         aria-disabled={!toggleable ? 'true' : undefined}
@@ -359,7 +452,7 @@ export function YearCalendar({
                           }
                         }}
                         onKeyDown={(event) => handleMonthGridKeyDown(event, day, monthDays)}
-                        className="relative flex h-9 w-full flex-col items-center justify-center rounded-md border text-xs transition-transform focus-visible:outline-2 focus-visible:outline-offset-2"
+                        className={`ch-day-btn relative flex h-9 w-full flex-col items-center justify-center rounded-md border text-xs tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2 ${streakClass}`}
                         style={{
                           ...dayStyle,
                           cursor: toggleable ? 'pointer' : 'default',
@@ -413,10 +506,10 @@ export function YearCalendar({
                   </ul>
                 ) : null}
               </div>
-            </ChCard>
-          );
-        })}
-      </div>
+            );
+          })}
+        </div>
+      )}
     </section>
   );
 }

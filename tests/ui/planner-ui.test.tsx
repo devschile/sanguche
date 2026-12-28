@@ -506,4 +506,110 @@ describe('PlannerApp Spanish (es-CL) UI integration', () => {
     expect(() => initMonitoring()).not.toThrow();
     expect(() => captureError(new Error('test error'), { year: 2027 })).not.toThrow();
   });
+
+  it('defaults to light theme, toggles to dark mode, and persists preference in localStorage', async () => {
+    render(<PlannerApp year={2027} />);
+
+    await waitFor(() => {
+      expect(document.documentElement.getAttribute('data-theme')).toBe('light');
+    });
+
+    const toDarkBtn = screen.getByRole('button', { name: 'Cambiar a tema oscuro' });
+    fireEvent.click(toDarkBtn);
+
+    await waitFor(() => {
+      expect(document.documentElement.getAttribute('data-theme')).toBeNull();
+      expect(localStorage.getItem('sanguche:theme')).toBe('dark');
+    });
+
+    const toLightBtn = screen.getByRole('button', { name: 'Cambiar a tema claro' });
+    fireEvent.click(toLightBtn);
+
+    await waitFor(() => {
+      expect(document.documentElement.getAttribute('data-theme')).toBe('light');
+      expect(localStorage.getItem('sanguche:theme')).toBe('light');
+    });
+  });
+
+  it('toggles starter preset chips in the split hero (Remoto EE.UU., Turnos 7×7, Bancario, Art. 70)', async () => {
+    render(<PlannerApp year={2027} />);
+
+    const remoteBtn = screen.getByRole('button', { name: 'Remoto EE.UU.' });
+    const shiftBtn = screen.getByRole('button', { name: 'Turnos 7×7' });
+    const bankBtn = screen.getByRole('button', { name: 'Bancario' });
+    const art70Btn = screen.getByRole('button', { name: 'Art. 70' });
+
+    expect(remoteBtn.getAttribute('aria-pressed')).toBe('false');
+    fireEvent.click(remoteBtn);
+    await waitFor(() => {
+      expect(remoteBtn.getAttribute('aria-pressed')).toBe('true');
+    });
+
+    fireEvent.click(shiftBtn);
+    await waitFor(() => {
+      expect(shiftBtn.getAttribute('aria-pressed')).toBe('true');
+    });
+
+    fireEvent.click(bankBtn);
+    await waitFor(() => {
+      expect(bankBtn.getAttribute('aria-pressed')).toBe('true');
+      expect((screen.getByTestId('switch-bank-holiday') as ChSwitchPropsElement).checked).toBe(
+        true,
+      );
+    });
+
+    fireEvent.click(art70Btn);
+    await waitFor(() => {
+      expect(art70Btn.getAttribute('aria-pressed')).toBe('true');
+      expect(screen.getByTestId('badge-art70')).toBeInTheDocument();
+    });
+  });
+
+  it('renders featured Mejor jugada spotlight card outside top-sandwiches-grid and toggles it', async () => {
+    const smallBudget = { ...DEFAULT_PLANNER_PROFILE(2027), legalDays: 5 };
+    saveStoredProfile(smallBudget, localStorage);
+
+    render(<PlannerApp year={2027} />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('featured-sandwich-card')).toBeInTheDocument();
+    });
+
+    const featured = screen.getByTestId('featured-sandwich-card');
+    expect(screen.getByTestId('top-sandwiches-grid').contains(featured)).toBe(false);
+
+    const actionButton = featured.querySelector('ch-button')!;
+    const initialLabel = actionButton.textContent?.trim();
+    dispatchChEvent(actionButton, 'chClick', new MouseEvent('click'));
+
+    await waitFor(() => {
+      const updatedLabel = screen
+        .getByTestId('featured-sandwich-card')
+        .querySelector('ch-button')
+        ?.textContent?.trim();
+      expect(updatedLabel).not.toBe(initialLabel);
+    });
+  });
+
+  it('filters calendar months by planned breaks and restores all 12 months', async () => {
+    render(<PlannerApp year={2027} />);
+
+    expect(screen.getByText('Enero')).toBeInTheDocument();
+    const breaksFilter = screen.getByRole('button', { name: /Con descansos \(/u });
+    const allFilter = screen.getByRole('button', { name: 'Todos (12)' });
+
+    expect(allFilter.getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(breaksFilter);
+
+    await waitFor(() => {
+      expect(breaksFilter.getAttribute('aria-pressed')).toBe('true');
+    });
+
+    fireEvent.click(allFilter);
+    await waitFor(() => {
+      expect(allFilter.getAttribute('aria-pressed')).toBe('true');
+      expect(screen.getByText('Enero')).toBeInTheDocument();
+      expect(screen.getByText('Diciembre')).toBeInTheDocument();
+    });
+  });
 });
