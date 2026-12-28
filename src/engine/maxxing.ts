@@ -242,29 +242,166 @@ function forEachMaximalWindow(
   }
 }
 
+function countDistinctHolidays(
+  holidayId: Int16Array,
+  startIdx: number,
+  endIdx: number,
+  seen: Int16Array | null,
+  stamp: number,
+): number {
+  if (seen === null) {
+    return 0;
+  }
+  let count = 0;
+  for (let i = startIdx; i <= endIdx; i += 1) {
+    const hid = holidayId[i];
+    if (hid >= 0 && seen[hid] !== stamp) {
+      seen[hid] = stamp;
+      count += 1;
+    }
+  }
+  return count;
+}
+
+function scanBestWindow(
+  pre: PrecomputedCalendar,
+  budgetUnits: number,
+  minWorkdays: number,
+  holidaySeen: Int16Array | null,
+  stampRef: { value: number },
+): RawMaxxingCandidate | null {
+  const { baseDays, isBarrier, incCost, dayPtoUnits, isWorkday, holidayId } = pre;
+  const n = baseDays.length;
+
+  let bestStart = -1;
+  let bestEnd = -1;
+  let bestDays = 0;
+  let bestCost = 0;
+  let bestTotalUnits = 0;
+  let bestFb = -1;
+  let bestHolidays = -1;
+  let bestStartsFree = -1;
+  let bestWorkdays = 0;
+
+  let l = 0;
+  let usedUnits = 0;
+  let windowWorkdays = 0;
+  let windowTotalPtoUnits = 0;
+
+  for (let r = 0; r < n; r += 1) {
+    if (isBarrier[r] === 1) {
+      l = r + 1;
+      usedUnits = 0;
+      windowWorkdays = 0;
+      windowTotalPtoUnits = 0;
+      continue;
+    }
+
+    usedUnits += incCost[r];
+    if (isWorkday[r] === 1) {
+      windowWorkdays += 1;
+      windowTotalPtoUnits += dayPtoUnits[r];
+    }
+
+    while (usedUnits > budgetUnits) {
+      usedUnits -= incCost[l];
+      if (isWorkday[l] === 1) {
+        windowWorkdays -= 1;
+        windowTotalPtoUnits -= dayPtoUnits[l];
+      }
+      l += 1;
+    }
+
+    const isRightMaximal =
+      r === n - 1 || isBarrier[r + 1] === 1 || usedUnits + incCost[r + 1] > budgetUnits;
+
+    if (!isRightMaximal || l > r || windowWorkdays < minWorkdays) {
+      continue;
+    }
+
+    const span = r - l + 1;
+    if (span < bestDays) {
+      continue;
+    }
+
+    const startsFree = baseDays[l].isFree ? 1 : 0;
+    const fb = startsFree + (baseDays[r].isFree ? 1 : 0);
+
+    let better = false;
+    let candHolidays = -1;
+
+    if (span > bestDays) {
+      better = true;
+    } else if (usedUnits !== bestCost) {
+      better = usedUnits < bestCost;
+    } else if (fb !== bestFb) {
+      better = fb > bestFb;
+    } else {
+      if (bestHolidays < 0) {
+        stampRef.value += 1;
+        bestHolidays = countDistinctHolidays(
+          holidayId,
+          bestStart,
+          bestEnd,
+          holidaySeen,
+          stampRef.value,
+        );
+      }
+      stampRef.value += 1;
+      candHolidays = countDistinctHolidays(holidayId, l, r, holidaySeen, stampRef.value);
+      if (candHolidays !== bestHolidays) {
+        better = candHolidays > bestHolidays;
+      } else if (startsFree !== bestStartsFree) {
+        better = startsFree > bestStartsFree;
+      } else {
+        better = l < bestStart;
+      }
+    }
+
+    if (better) {
+      bestStart = l;
+      bestEnd = r;
+      bestDays = span;
+      bestCost = usedUnits;
+      bestTotalUnits = windowTotalPtoUnits;
+      bestFb = fb;
+      bestHolidays = candHolidays;
+      bestStartsFree = startsFree;
+      bestWorkdays = windowWorkdays;
+    }
+  }
+
+  if (bestStart < 0) {
+    return null;
+  }
+
+  return {
+    startIdx: bestStart,
+    endIdx: bestEnd,
+    totalDaysOff: bestDays,
+    costUnits: bestCost,
+    totalWindowPtoUnits: bestTotalUnits,
+    freeBoundaryCount: bestFb,
+    startsOnFreeDay: bestStartsFree,
+    holidayCount: bestHolidays,
+    workdayCount: bestWorkdays,
+  };
+}
+
 function findBestWindow(
   pre: PrecomputedCalendar,
   budgetUnits: number,
   requireArt70: boolean,
-  holidayCounts: Int16Array | null,
+  holidaySeen: Int16Array | null,
+  stampRef: { value: number },
 ): RawMaxxingCandidate | null {
-  let bestAny: RawMaxxingCandidate | null = null;
-  let bestArt70: RawMaxxingCandidate | null = null;
-
-  forEachMaximalWindow(pre, budgetUnits, holidayCounts, (cand) => {
-    if (bestAny === null || compareMaxxingCandidates(cand, bestAny) < 0) {
-      bestAny = cand;
+  if (requireArt70) {
+    const art70Best = scanBestWindow(pre, budgetUnits, 10, holidaySeen, stampRef);
+    if (art70Best !== null) {
+      return art70Best;
     }
-    if (
-      requireArt70 &&
-      cand.workdayCount >= 10 &&
-      (bestArt70 === null || compareMaxxingCandidates(cand, bestArt70) < 0)
-    ) {
-      bestArt70 = cand;
-    }
-  });
-
-  return requireArt70 && bestArt70 !== null ? bestArt70 : bestAny;
+  }
+  return scanBestWindow(pre, budgetUnits, 1, holidaySeen, stampRef);
 }
 
 function buildWindowTitle(holidayNames: readonly string[], startDate: IsoDate): string {
@@ -457,6 +594,10 @@ export function solveVacacionesMaxxing(input: MaxxingSolveInput): MaxxingSolveOu
 
   // Pareto bonus-day sweet spots for "fewer days than the full amount" (1 <= k < fullBudgetDays)
   const sweetSpots: MaxxingSweetSpot[] = [];
+  if (holidayCounts !== null) {
+    holidayCounts.fill(0);
+  }
+  const stampRef = { value: 0 };
   let maxBonusUnits = 0;
   for (let k = 1; k < fullBudgetDays; k += 1) {
     const kUnits = toUnits(k);
@@ -465,7 +606,7 @@ export function solveVacacionesMaxxing(input: MaxxingSolveInput): MaxxingSolveOu
     }
     const kBudgetUnits = kUnits - pre.lockedUnits;
     const requireKArt70 = enforceArt70 && legalDays >= 10 && k >= 10;
-    const best = findBestWindow(pre, kBudgetUnits, requireKArt70, holidayCounts);
+    const best = findBestWindow(pre, kBudgetUnits, requireKArt70, holidayCounts, stampRef);
     if (best === null) {
       continue;
     }
