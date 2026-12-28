@@ -746,6 +746,73 @@ describe('PlannerApp Spanish (es-CL) UI integration', () => {
     });
   });
 
+  it('filters Vacaciones maxxing windows to chosen months and clears the filter', async () => {
+    render(<PlannerApp year={2027} />);
+
+    fireEvent.click(screen.getByTestId('chip-vacaciones-maxxing'));
+    await waitFor(() => {
+      expect(screen.getByTestId('maxxing-featured-card')).toHaveTextContent('25 días seguidos');
+    });
+
+    // Month chips exist and start with no filter selected
+    const monthsGrid = screen.getByTestId('maxxing-months-grid');
+    expect(monthsGrid).toBeInTheDocument();
+    expect(screen.getByTestId('maxxing-month-1').getAttribute('aria-pressed')).toBe('false');
+    expect(screen.getByTestId('maxxing-month-9').getAttribute('aria-pressed')).toBe('false');
+
+    // Choosing January only forces a January streak
+    fireEvent.click(screen.getByTestId('maxxing-month-1'));
+    await waitFor(() => {
+      expect(screen.getByTestId('maxxing-month-1').getAttribute('aria-pressed')).toBe('true');
+      expect(screen.getByTestId('maxxing-featured-card')).toHaveTextContent('24 días seguidos');
+      expect(screen.getByTestId('maxxing-featured-card')).toHaveTextContent('ene');
+      expect(screen.getByTestId('maxxing-months-clear')).toBeInTheDocument();
+    });
+    // Adding a second month keeps a valid filtered result
+    fireEvent.click(screen.getByTestId('maxxing-month-2'));
+    await waitFor(() => {
+      expect(screen.getByTestId('maxxing-month-2').getAttribute('aria-pressed')).toBe('true');
+      expect(screen.getByTestId('maxxing-featured-card')).toBeInTheDocument();
+    });
+
+    // Clearing the filter restores the unrestricted September streak
+    fireEvent.click(screen.getByTestId('maxxing-months-clear'));
+    await waitFor(() => {
+      expect(screen.getByTestId('maxxing-featured-card')).toHaveTextContent('25 días seguidos');
+      expect(screen.getByTestId('maxxing-month-1').getAttribute('aria-pressed')).toBe('false');
+      expect(screen.queryByTestId('maxxing-months-clear')).toBeNull();
+    });
+  });
+
+  it('shows the empty maxxing state when the chosen months produce no window', async () => {
+    render(<PlannerApp year={2027} />);
+
+    fireEvent.click(screen.getByTestId('chip-vacaciones-maxxing'));
+    await waitFor(() => {
+      expect(screen.getByTestId('vacaciones-maxxing-panel')).toBeInTheDocument();
+    });
+
+    // Allowing only February while February is also blacked out months leaves no window
+    fireEvent.click(screen.getByTestId('maxxing-month-2'));
+    await waitFor(() => {
+      expect(screen.getByTestId('maxxing-month-2').getAttribute('aria-pressed')).toBe('true');
+    });
+
+    // Black out February from the always-mounted advanced drawer, then the filter cannot satisfy a window
+    const febBtn = Array.from(
+      screen.getByTestId('blackout-grid-drawer').querySelectorAll('button'),
+    ).find((b) => b.textContent?.trim().toLowerCase() === 'feb')!;
+    fireEvent.click(febBtn);
+
+    await waitFor(() => {
+      expect(screen.queryByTestId('maxxing-featured-card')).toBeNull();
+      expect(screen.getByTestId('vacaciones-maxxing-panel')).toBeInTheDocument();
+      expect(screen.getByTestId('plan-warnings')).toHaveTextContent(
+        'Ninguna racha cabe en los meses permitidos',
+      );
+    });
+  });
+
   it('strictly rejects negative numbers, decimals, scientific notation, letters, invalid pastes, and drops on all days inputs', async () => {
     render(<PlannerApp year={2027} />);
 

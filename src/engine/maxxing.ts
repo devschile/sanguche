@@ -46,6 +46,7 @@ export interface MaxxingSolveInput {
   adminDays: number;
   maxxingDays: number | null;
   maxxingWindowStart: IsoDate | null;
+  maxxingAllowedMonths: readonly number[];
   enforceArt70: boolean;
   overBudget: boolean;
 }
@@ -85,8 +86,10 @@ function collectHolidayNames(
 function precomputeCalendar(
   baseDays: readonly ResolvedDay[],
   lockedPto: ReadonlySet<number>,
+  allowedMonths: ReadonlySet<number>,
 ): PrecomputedCalendar {
   const n = baseDays.length;
+  const hasMonthFilter = allowedMonths.size > 0;
   const isBarrier = new Uint8Array(n);
   const incCost = new Uint8Array(n);
   const dayPtoUnits = new Uint8Array(n);
@@ -118,6 +121,8 @@ function precomputeCalendar(
       if (isLocked) {
         lockedUnits += units;
       } else if (day.isLockedOff || day.isBlackout) {
+        isBarrier[i] = 1;
+      } else if (hasMonthFilter && !allowedMonths.has(day.month)) {
         isBarrier[i] = 1;
       } else {
         incCost[i] = units;
@@ -459,6 +464,7 @@ export function solveVacacionesMaxxing(input: MaxxingSolveInput): MaxxingSolveOu
     adminDays,
     maxxingDays,
     maxxingWindowStart,
+    maxxingAllowedMonths,
     enforceArt70,
     overBudget,
   } = input;
@@ -474,7 +480,8 @@ export function solveVacacionesMaxxing(input: MaxxingSolveInput): MaxxingSolveOu
   const usingFullBudget = maxxingDays === null || effectiveTargetDays >= fullBudgetDays;
   const effectiveBudgetUnits = toUnits(effectiveTargetDays);
 
-  const pre = precomputeCalendar(baseDays, lockedPto);
+  const allowedMonths = new Set(maxxingAllowedMonths);
+  const pre = precomputeCalendar(baseDays, lockedPto, allowedMonths);
   const warnings: string[] = [];
 
   let requireArt70 = false;
@@ -506,6 +513,28 @@ export function solveVacacionesMaxxing(input: MaxxingSolveInput): MaxxingSolveOu
       art70Indices: [],
       warnings,
     };
+  }
+
+  if (allowedMonths.size > 0) {
+    const anyAllowed = baseDays.some((day) => day.month >= 1 && allowedMonths.has(day.month));
+    if (!anyAllowed) {
+      warnings.push(
+        'Los meses permitidos no existen en el calendario. Marca al menos un mes válido para calcular tu racha.',
+      );
+      return {
+        summary: {
+          fullBudgetDays,
+          effectiveTargetDays,
+          usingFullBudget,
+          selectedWindow: null,
+          options: [],
+          sweetSpots: [],
+        },
+        extraPtoIndices: [],
+        art70Indices: [],
+        warnings,
+      };
+    }
   }
 
   if (pre.lockedUnits > effectiveBudgetUnits) {
@@ -563,6 +592,12 @@ export function solveVacacionesMaxxing(input: MaxxingSolveInput): MaxxingSolveOu
       ? eligible.find((cand) => baseDays[cand.startIdx].date === maxxingWindowStart)
       : undefined;
   const selectedRaw = explicitMatch ?? picked[0] ?? null;
+
+  if (selectedRaw === null && allowedMonths.size > 0) {
+    warnings.push(
+      'Ninguna racha cabe en los meses permitidos. Amplía los meses seleccionados o quita el filtro.',
+    );
+  }
 
   if (selectedRaw !== null && !picked.some((p) => p.startIdx === selectedRaw.startIdx)) {
     picked.push(selectedRaw);

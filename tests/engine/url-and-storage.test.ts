@@ -150,6 +150,9 @@ describe('URL hash codec (encodePlanToHash / decodePlanFromHash)', () => {
       { v: 1, year: 2027, maxxingDays: -3 },
       { v: 1, year: 2027, maxxingDays: 51 },
       { v: 1, year: 2027, maxxingWindowStart: '2027-02-29' },
+      { v: 1, year: 2027, maxxingAllowedMonths: [0] },
+      { v: 1, year: 2027, maxxingAllowedMonths: [13] },
+      { v: 1, year: 2027, maxxingAllowedMonths: [9, 9] },
     ]) {
       const encoded = Buffer.from(JSON.stringify(invalidPayload)).toString('base64url');
       expect(decodePlanFromHash(`#plan=${encoded}`, 2027)).toEqual({
@@ -159,12 +162,13 @@ describe('URL hash codec (encodePlanToHash / decodePlanFromHash)', () => {
     }
   });
 
-  it('round-trips vacaciones-maxxing mode with maxxingDays and maxxingWindowStart cleanly', () => {
+  it('round-trips vacaciones-maxxing mode with maxxingDays, maxxingWindowStart and maxxingAllowedMonths cleanly', () => {
     const maxxingProfile: PlannerProfile = {
       ...DEFAULT_PLANNER_PROFILE(2028),
       optimizationMode: 'vacaciones-maxxing',
       maxxingDays: 13,
       maxxingWindowStart: '2028-09-16',
+      maxxingAllowedMonths: [9, 10],
     };
 
     const hash = encodePlanToHash(maxxingProfile);

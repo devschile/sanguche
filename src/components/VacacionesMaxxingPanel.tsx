@@ -8,7 +8,7 @@ import {
   ChEmptyState,
   ChSegmentedControl,
 } from '@devschile/chucao/react';
-import { formatDateEsCL, parseIsoDate } from '@/engine';
+import { formatDateEsCL, MONTH_NAMES_ES, parseIsoDate } from '@/engine';
 import type {
   IsoDate,
   PlannerProfile,
@@ -75,6 +75,20 @@ export function VacacionesMaxxingPanel({
         maxxingWindowStart: null,
       }));
     }
+  };
+
+  const toggleAllowedMonth = (month: number): void => {
+    onUpdateProfile((prev) => {
+      const has = prev.maxxingAllowedMonths.includes(month);
+      const nextMonths = has
+        ? prev.maxxingAllowedMonths.filter((m) => m !== month)
+        : [...prev.maxxingAllowedMonths, month].sort((a, b) => a - b);
+      return {
+        ...prev,
+        maxxingAllowedMonths: nextMonths,
+        maxxingWindowStart: null,
+      };
+    });
   };
 
   return (
@@ -192,6 +206,74 @@ export function VacacionesMaxxingPanel({
             ) : null}
           </div>
         ) : null}
+
+        <div className="flex flex-col gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs font-semibold" style={{ color: 'var(--text-muted)' }}>
+              Meses permitidos para la racha (opcional)
+            </span>
+            {profile.maxxingAllowedMonths.length > 0 ? (
+              <button
+                type="button"
+                className="text-xs font-semibold underline-offset-4 hover:underline"
+                style={{ color: 'var(--accent)' }}
+                data-testid="maxxing-months-clear"
+                onClick={() =>
+                  onUpdateProfile((prev) => ({
+                    ...prev,
+                    maxxingAllowedMonths: [],
+                    maxxingWindowStart: null,
+                  }))
+                }
+              >
+                Quitar filtro
+              </button>
+            ) : null}
+          </div>
+          <div
+            className="grid grid-cols-3 gap-1.5 sm:grid-cols-6"
+            role="group"
+            aria-label="Meses permitidos para la racha"
+            data-testid="maxxing-months-grid"
+          >
+            {MONTH_NAMES_ES.map((monthName, idx) => {
+              const monthNum = idx + 1;
+              const allowed = profile.maxxingAllowedMonths.includes(monthNum);
+              return (
+                <button
+                  key={monthNum}
+                  type="button"
+                  aria-pressed={allowed}
+                  data-testid={`maxxing-month-${monthNum}`}
+                  onClick={() => toggleAllowedMonth(monthNum)}
+                  className="rounded-md border px-2 py-1.5 text-xs font-semibold transition-colors"
+                  style={
+                    allowed
+                      ? {
+                          backgroundColor: 'var(--color-status-positive-background)',
+                          borderColor: 'var(--color-status-positive)',
+                          color: 'var(--color-status-positive)',
+                        }
+                      : {
+                          backgroundColor: 'var(--surface)',
+                          borderColor: 'var(--border)',
+                          color: 'var(--text-muted)',
+                        }
+                  }
+                >
+                  {monthName.slice(0, 3)}
+                </button>
+              );
+            })}
+          </div>
+          <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+            {profile.maxxingAllowedMonths.length > 0
+              ? `La racha solo puede caer en ${profile.maxxingAllowedMonths
+                  .map((m) => MONTH_NAMES_ES[m - 1].slice(0, 3))
+                  .join(', ')}.`
+              : 'Sin filtro: se evalúan todos los meses del año.'}
+          </p>
+        </div>
       </div>
 
       {selected === null ? (
