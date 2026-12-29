@@ -892,6 +892,12 @@ describe('PlannerApp Spanish (es-CL) UI integration', () => {
     await waitFor(() => {
       expect(screen.queryByTestId('maxxing-featured-card')).toBeNull();
       expect(screen.getByTestId('vacaciones-maxxing-panel')).toBeInTheDocument();
+    });
+    // Notices start collapsed: the warning text only shows after expanding the bar.
+    const warningsToggle = screen.getByTestId('plan-warnings-toggle');
+    expect(warningsToggle.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(warningsToggle);
+    await waitFor(() => {
       expect(screen.getByTestId('plan-warnings')).toHaveTextContent(
         'Ninguna racha cabe en los meses permitidos',
       );
@@ -1116,22 +1122,30 @@ describe('PlannerApp Spanish (es-CL) UI integration', () => {
 
     const warningsBox = screen.getByTestId('plan-warnings');
     expect(warningsBox.querySelector('ch-alert')).toBeNull();
-    expect(warningsBox.textContent).toContain('hasta 1 día hábil pedido');
 
     const toggleBtn = screen.getByTestId('plan-warnings-toggle');
-    expect(toggleBtn.getAttribute('aria-expanded')).toBe('true');
+    // Collapsed by default: the bar is visible, the warning list is not.
+    expect(toggleBtn.getAttribute('aria-expanded')).toBe('false');
+    expect(toggleBtn.textContent).toContain('Ver detalle');
+    expect(warningsBox.textContent).not.toContain('hasta 1 día hábil pedido');
+    expect(warningsBox.querySelector('ul')).toBeNull();
+    expect(document.getElementById(toggleBtn.getAttribute('aria-controls') ?? '')).toBeNull();
+
+    fireEvent.click(toggleBtn);
+    await waitFor(() => {
+      expect(toggleBtn.getAttribute('aria-expanded')).toBe('true');
+      expect(warningsBox.textContent).toContain('hasta 1 día hábil pedido');
+      expect(toggleBtn.textContent).toContain('Ocultar');
+      const list = document.getElementById(toggleBtn.getAttribute('aria-controls') ?? '');
+      expect(list).toBeTruthy();
+      expect(list?.tagName).toBe('UL');
+    });
 
     fireEvent.click(toggleBtn);
     await waitFor(() => {
       expect(toggleBtn.getAttribute('aria-expanded')).toBe('false');
       expect(warningsBox.textContent).not.toContain('hasta 1 día hábil pedido');
       expect(toggleBtn.textContent).toContain('Ver detalle');
-    });
-
-    fireEvent.click(toggleBtn);
-    await waitFor(() => {
-      expect(toggleBtn.getAttribute('aria-expanded')).toBe('true');
-      expect(warningsBox.textContent).toContain('hasta 1 día hábil pedido');
     });
   });
 
@@ -1274,7 +1288,9 @@ describe('PlannerApp Spanish (es-CL) UI integration', () => {
 
     await waitFor(() => {
       const msg = screen.getByTestId('input-legal-days-message');
+      expect(msg.getAttribute('role')).toBe('alert');
       expect(legalInput.getAttribute('aria-describedby')).toContain(msg.id);
+      expect(legalInput.getAttribute('aria-invalid')).toBe('true');
     });
 
     // Reset externally changes value from 40 -> 15 and must clear stale alert
@@ -1287,6 +1303,8 @@ describe('PlannerApp Spanish (es-CL) UI integration', () => {
     await waitFor(() => {
       expect(legalInput.value).toBe('15');
       expect(screen.queryByTestId('input-legal-days-message')).toBeNull();
+      expect(legalInput.getAttribute('aria-invalid')).toBeNull();
+      expect(legalInput.getAttribute('aria-describedby')).not.toContain('-message');
     });
   });
 

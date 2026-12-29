@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { dynamicParams, generateStaticParams } from '@/app/[year]/page';
 import { GET as getHealth } from '@/app/api/health/route';
+import { THEME_INIT_SCRIPT } from '@/lib/theme-bootstrap';
 import robots from '@/app/robots';
 import sitemap from '@/app/sitemap';
 
@@ -37,6 +38,18 @@ describe('health endpoint, static routes, and Phase 1 guardrails', () => {
   it('pre-renders 2027 and 2028 statically via generateStaticParams with dynamicParams = false', () => {
     expect(dynamicParams).toBe(false);
     expect(generateStaticParams()).toEqual([{ year: '2027' }, { year: '2028' }]);
+  });
+
+  it('inlines the theme bootstrap script so a stored dark theme never flashes light', () => {
+    // Must apply the stored theme synchronously before first paint; an external
+    // deferred script or a missing attribute would reintroduce the flash.
+    expect(THEME_INIT_SCRIPT).toContain("localStorage.getItem('sanguche:theme')");
+    expect(THEME_INIT_SCRIPT).toContain("removeAttribute('data-theme')");
+    expect(THEME_INIT_SCRIPT).toContain("setAttribute('data-theme','light')");
+    // Script is inlined in layout.tsx, not loaded from /theme-init.js
+    const layout = readFileSync(path.join(rootDir, 'src/app/layout.tsx'), 'utf-8');
+    expect(layout).toContain('dangerouslySetInnerHTML');
+    expect(layout).not.toContain('src="/theme-init.js"');
   });
 
   it('exposes robots.txt and sitemap.xml for home and supported years', () => {
