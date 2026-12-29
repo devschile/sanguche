@@ -18,12 +18,18 @@ export interface DaysNumberInputProps {
   min: number;
   max: number;
   hint?: string;
+  /** Message shown when the user enters a value above `max`. */
+  maxMessage?: string;
+  /** Message shown when the user enters a value below `min`. */
+  minMessage?: string;
+  /** Message shown when the user enters non-numeric text or leaves the field empty. */
+  invalidMessage?: string;
   disabled?: boolean;
   'data-testid'?: string;
   onValueChange: (next: number) => void;
 }
 
-function parseDigits(raw: string): number | null {
+function parseIntStrict(raw: string): number | null {
   if (!/^\d+$/u.test(raw)) {
     return null;
   }
@@ -39,6 +45,9 @@ export function DaysNumberInput({
   min,
   max,
   hint,
+  maxMessage,
+  minMessage,
+  invalidMessage,
   disabled = false,
   'data-testid': testId,
   onValueChange,
@@ -47,24 +56,52 @@ export function DaysNumberInput({
   const inputId = id ?? `${name}-${generatedId}`;
   const hintId = hint ? `${inputId}-hint` : undefined;
 
+  // Draft holds whatever the user is typing. It is committed on blur/Enter, so
+  // the field can be empty or out of range while focused without the value
+  // snapping under the cursor; on commit the clamped value is written back.
   const [draft, setDraft] = useState<string>(() => String(value));
   const [prevValue, setPrevValue] = useState<number>(value);
+  const [message, setMessage] = useState<string | null>(null);
 
   if (prevValue !== value) {
     setPrevValue(value);
     setDraft(String(value));
   }
 
-  const commitIfValid = (raw: string): void => {
-    const parsed = parseDigits(raw);
-    if (parsed === null || parsed < min) {
+  const maxMessageText =
+    maxMessage ?? `El máximo es ${max} ${max === 1 ? 'día' : 'días'}. Se ajustó a ${max}.`;
+  const minMessageText =
+    minMessage ?? `El mínimo es ${min} ${min === 1 ? 'día' : 'días'}. Se ajustó a ${min}.`;
+  const invalidText =
+    invalidMessage ?? `Ingresa un número entero entre ${min} y ${max}. Se mantuvo ${value}.`;
+
+  const commit = (raw: string): void => {
+    const parsed = parseIntStrict(raw);
+    if (parsed === null) {
       setDraft(String(value));
+      setMessage(invalidText);
       return;
     }
-    const clamped = Math.min(max, parsed);
-    setDraft(String(clamped));
-    if (clamped !== value) {
-      onValueChange(clamped);
+    if (parsed > max) {
+      setDraft(String(max));
+      setMessage(maxMessageText);
+      if (max !== value) {
+        onValueChange(max);
+      }
+      return;
+    }
+    if (parsed < min) {
+      setDraft(String(min));
+      setMessage(minMessageText);
+      if (min !== value) {
+        onValueChange(min);
+      }
+      return;
+    }
+    setDraft(String(parsed));
+    setMessage(null);
+    if (parsed !== value) {
+      onValueChange(parsed);
     }
   };
 
@@ -75,9 +112,10 @@ export function DaysNumberInput({
 
     if (event.key === 'ArrowUp') {
       event.preventDefault();
-      const base = parseDigits(draft) ?? value;
+      const base = parseIntStrict(draft) ?? value;
       const next = Math.max(min, Math.min(max, base + 1));
       setDraft(String(next));
+      setMessage(null);
       if (next !== value) {
         onValueChange(next);
       }
@@ -86,9 +124,10 @@ export function DaysNumberInput({
 
     if (event.key === 'ArrowDown') {
       event.preventDefault();
-      const base = parseDigits(draft) ?? value;
+      const base = parseIntStrict(draft) ?? value;
       const next = Math.max(min, Math.min(max, base - 1));
       setDraft(String(next));
+      setMessage(null);
       if (next !== value) {
         onValueChange(next);
       }
@@ -96,7 +135,7 @@ export function DaysNumberInput({
     }
 
     if (event.key === 'Enter') {
-      commitIfValid(draft);
+      commit(draft);
       return;
     }
 
@@ -127,15 +166,12 @@ export function DaysNumberInput({
     const start = inputEl.selectionStart ?? draft.length;
     const end = inputEl.selectionEnd ?? draft.length;
     const candidate = `${draft.slice(0, start)}${pasted}${draft.slice(end)}`;
-    const parsed = parseDigits(candidate);
-    if (parsed === null || parsed < min) {
+    const parsed = parseIntStrict(candidate);
+    if (parsed === null) {
       return;
     }
-    const clamped = Math.min(max, parsed);
-    setDraft(String(clamped));
-    if (clamped !== value) {
-      onValueChange(clamped);
-    }
+    setDraft(String(parsed));
+    setMessage(null);
   };
 
   const handleDrop = (event: DragEvent<HTMLInputElement>): void => {
@@ -144,26 +180,18 @@ export function DaysNumberInput({
 
   const handleChange = (event: ChangeEvent<HTMLInputElement>): void => {
     const raw = event.target.value;
-    if (raw === '') {
-      setDraft('');
-      return;
-    }
-    if (!/^\d+$/u.test(raw)) {
-      return;
-    }
-    const parsed = parseDigits(raw);
-    if (parsed === null || parsed < min) {
-      return;
-    }
-    const clamped = Math.min(max, parsed);
-    setDraft(String(clamped));
-    if (clamped !== value) {
-      onValueChange(clamped);
-    }
+    // Any text is accepted as a draft while typing (including empty, negatives
+    // and decimals) so the field never fights the user; validation and clamping
+    // happen at the commit point on blur/Enter, where the error is explained.
+    setDraft(raw);
   };
 
   const handleBlur = (): void => {
-    commitIfValid(draft);
+    if (draft === String(value)) {
+      setMessage(null);
+      return;
+    }
+    commit(draft);
   };
 
   return (
@@ -181,6 +209,7 @@ export function DaysNumberInput({
         spellCheck={false}
         disabled={disabled}
         aria-describedby={hintId}
+        aria-invalid={message ? 'true' : undefined}
         data-testid={testId}
         className="ch-field-input"
         value={draft}
@@ -199,6 +228,16 @@ export function DaysNumberInput({
       {hint ? (
         <p id={hintId} className="ch-field-hint">
           {hint}
+        </p>
+      ) : null}
+      {message ? (
+        <p
+          role="alert"
+          className="ch-field-hint"
+          style={{ color: 'var(--color-status-warning)' }}
+          data-testid={testId ? `${testId}-message` : undefined}
+        >
+          {message}
         </p>
       ) : null}
     </div>

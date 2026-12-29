@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import type { ReactNode } from 'react';
+import { formatMultiplierEs, formatNumberEs } from '@/engine';
 import { SUPPORTED_YEARS, type PlanKpis, type SupportedYear } from '@/types';
 
 export interface SiteTopBarProps {
@@ -13,7 +14,7 @@ export interface SiteTopBarProps {
 }
 
 function formatCompactDays(value: number): string {
-  return Number.isInteger(value) ? String(value) : String(value).replace('.', ',');
+  return formatNumberEs(value);
 }
 
 export function SiteTopBar({
@@ -23,7 +24,7 @@ export function SiteTopBar({
   onYearLinkClick,
   onToggleTheme,
 }: SiteTopBarProps): ReactNode {
-  const multiplierLabel = kpis.multiplier > 0 ? `${kpis.multiplier.toFixed(1)}×` : '0.0×';
+  const multiplierLabel = kpis.multiplier > 0 ? formatMultiplierEs(kpis.multiplier, 1) : '0,0×';
 
   return (
     <header

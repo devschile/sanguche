@@ -1,4 +1,4 @@
-import type { BreakBlock, IsoDate, PlanResult } from '@/types';
+import type { BreakBlock, IsoDate, PlanResult, ResolvedDay } from '@/types';
 import { addDays, formatDateEsCL } from './calendar';
 
 export interface GenerateIcsOptions {
@@ -62,6 +62,23 @@ function formatTypedPtoCostEs(cost: number, singularAdj: string, pluralAdj: stri
   return `${formatPtoCostEs(cost)} ${cost === 1 ? singularAdj : pluralAdj}`;
 }
 
+function formatIcsDateRange(block: BreakBlock): string {
+  return block.startDate === block.endDate
+    ? formatDateEsCL(block.startDate, { includeYear: true })
+    : `${formatDateEsCL(block.startDate, { includeYear: true })} al ${formatDateEsCL(block.endDate, { includeYear: true })}`;
+}
+
+function buildEventSummary(block: BreakBlock): string {
+  const range = formatIcsDateRange(block);
+  const daysLabel = `${block.totalDays} ${block.totalDays === 1 ? 'día' : 'días'}`;
+  if (block.holidayNames.length > 0) {
+    return `Vacaciones Sánguche — ${block.holidayNames[0]} (${daysLabel}) · ${range}`;
+  }
+  const costText =
+    block.ptoCost > 0 ? ` (pides ${formatPtoCostEs(block.ptoCost)})` : ' (sin días pedidos)';
+  return `Vacaciones Sánguche ${daysLabel}${costText} · ${range}`;
+}
+
 function buildEventDescription(block: BreakBlock, year: number): string {
   const parts: string[] = [
     `Descanso total: ${block.totalDays} días corridos (multiplicador ${block.multiplier.toFixed(2)}x).`,
@@ -92,8 +109,71 @@ function buildEventDescription(block: BreakBlock, year: number): string {
   return parts.join('\n');
 }
 
+function collectCompanyOffDates(days: readonly ResolvedDay[]): IsoDate[] {
+  return days
+    .filter((day) => day.category === 'company-off' && day.lockedEntry === null)
+    .map((day) => day.date);
+}
+
+function groupDateRanges(dates: readonly IsoDate[]): string[] {
+  if (dates.length === 0) {
+    return [];
+  }
+  const grouped: Array<[IsoDate, IsoDate]> = [];
+  let start = dates[0];
+  let end = dates[0];
+  for (let i = 1; i < dates.length; i += 1) {
+    const current = dates[i];
+    if (addDays(end, 1) === current) {
+      end = current;
+      continue;
+    }
+    grouped.push([start, end]);
+    start = current;
+    end = current;
+  }
+  grouped.push([start, end]);
+  return grouped.map(([from, to]) =>
+    from === to
+      ? formatDateEsCL(from, { includeYear: true })
+      : `${formatDateEsCL(from, { includeYear: true })} al ${formatDateEsCL(to, { includeYear: true })}`,
+  );
+}
+
+function appendCompanyOffNote(
+  description: string,
+  companyOffDates: readonly IsoDate[],
+  lockedCompanyOffDates: readonly IsoDate[] = [],
+): string {
+  if (companyOffDates.length === 0 && lockedCompanyOffDates.length === 0) {
+    return description;
+  }
+  const notes: string[] = [];
+  if (companyOffDates.length > 0) {
+    notes.push(
+      `Días libres de empresa incluidos en este descanso (no se piden): ${groupDateRanges(companyOffDates).join(', ')}.`,
+    );
+  }
+  if (lockedCompanyOffDates.length > 0) {
+    notes.push(
+      `Fechas fijas tipo «Libre de empresa»: ${lockedCompanyOffDates
+        .map((date) => formatDateEsCL(date, { includeYear: true }))
+        .join(', ')}.`,
+    );
+  }
+  return `${description}\n${notes.join('\n')}`;
+}
+
+function formatIcsUtcStamp(date: Date): string {
+  const pad = (value: number): string => String(value).padStart(2, '0');
+  return (
+    `${date.getUTCFullYear()}${pad(date.getUTCMonth() + 1)}${pad(date.getUTCDate())}` +
+    `T${pad(date.getUTCHours())}${pad(date.getUTCMinutes())}${pad(date.getUTCSeconds())}Z`
+  );
+}
+
 export function generateIcs(plan: PlanResult, options: GenerateIcsOptions = {}): string {
-  const dtStamp = options.dtStamp ?? `${plan.year}0101T000000Z`;
+  const dtStamp = options.dtStamp ?? formatIcsUtcStamp(new Date());
   const lines: string[] = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
@@ -106,11 +186,22 @@ export function generateIcs(plan: PlanResult, options: GenerateIcsOptions = {}):
   for (const block of plan.plannedBreaks) {
     const dtStart = toIcsDate(block.startDate);
     const dtEnd = toIcsDate(addDays(block.endDate, 1));
-    const summaryBase =
-      block.holidayNames.length > 0
-        ? `Vacaciones Sánguche — ${block.holidayNames[0]} (${block.totalDays} días)`
-        : `Vacaciones Sánguche (${block.totalDays} días)`;
-    const description = buildEventDescription(block, plan.year);
+    const summaryBase = buildEventSummary(block);
+    const description = appendCompanyOffNote(
+      buildEventDescription(block, plan.year),
+      collectCompanyOffDates(plan.days).filter(
+        (date) => date >= block.startDate && date <= block.endDate,
+      ),
+      plan.days
+        .filter(
+          (day) =>
+            day.category === 'company-off' &&
+            day.lockedEntry?.kind === 'company-off' &&
+            day.date >= block.startDate &&
+            day.date <= block.endDate,
+        )
+        .map((day) => day.date),
+    );
 
     lines.push('BEGIN:VEVENT');
     lines.push(

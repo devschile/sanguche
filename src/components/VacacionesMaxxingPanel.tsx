@@ -8,7 +8,7 @@ import {
   ChEmptyState,
   ChSegmentedControl,
 } from '@devschile/chucao/react';
-import { formatDateEsCL, MONTH_NAMES_ES, parseIsoDate } from '@/engine';
+import { formatDateEsCL, formatMultiplierEs, MONTH_NAMES_ES, parseIsoDate } from '@/engine';
 import type {
   IsoDate,
   PlannerProfile,
@@ -296,7 +296,7 @@ export function VacacionesMaxxingPanel({
               <ChBadge variant="default">{selected.totalDaysOff} días seguidos</ChBadge>
               <ChBadge variant="positive">+{formatNumberEs(selected.bonusFreeDays)} gratis</ChBadge>
               <ChBadge variant={selected.multiplier >= 2 ? 'positive' : 'default'}>
-                {selected.multiplier.toFixed(1)}×
+                {formatMultiplierEs(selected.multiplier, 1)}
               </ChBadge>
             </div>
 
@@ -402,7 +402,7 @@ export function VacacionesMaxxingPanel({
                           +{formatNumberEs(opt.bonusFreeDays)} gratis
                         </ChBadge>
                         <ChBadge variant={opt.multiplier >= 2 ? 'positive' : 'default'}>
-                          {opt.multiplier.toFixed(1)}×
+                          {formatMultiplierEs(opt.multiplier, 1)}
                         </ChBadge>
                       </div>
                     </div>

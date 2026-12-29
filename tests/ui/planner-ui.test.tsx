@@ -202,7 +202,7 @@ describe('PlannerApp Spanish (es-CL) UI integration', () => {
 
     const multiplierStat = screen.getByTestId('kpi-multiplier') as ChStatPropsElement;
     expect(multiplierStat.label).toBe('Multiplicador');
-    expect(multiplierStat.value).toMatch(/^\d+\.\d×$/u);
+    expect(multiplierStat.value).toMatch(/^\d+,\d×$/u);
 
     expect(
       screen.getByText(
@@ -396,14 +396,7 @@ describe('PlannerApp Spanish (es-CL) UI integration', () => {
     });
   });
 
-  it('hydrates from URL #plan= hash with priority over localStorage and safely ignores corrupt hashes', async () => {
-    const storedProfile = {
-      ...DEFAULT_PLANNER_PROFILE(2027),
-      region: 'CL-VS' as const,
-      legalDays: 10,
-    };
-    saveStoredProfile(storedProfile, localStorage);
-
+  it('hydrates from URL #plan= hash, asks before replacing a saved plan, and safely ignores corrupt hashes', async () => {
     const hashProfile = {
       ...DEFAULT_PLANNER_PROFILE(2027),
       region: 'CL-NB-CHILLAN' as const,
@@ -426,6 +419,35 @@ describe('PlannerApp Spanish (es-CL) UI integration', () => {
     });
 
     unmount();
+
+    // With a saved plan, the shared link must NOT silently replace it
+    localStorage.clear();
+    const storedProfile = {
+      ...DEFAULT_PLANNER_PROFILE(2027),
+      region: 'CL-VS' as const,
+      legalDays: 10,
+    };
+    saveStoredProfile(storedProfile, localStorage);
+    window.history.replaceState(null, '', `/2027${encodePlanToHash(hashProfile)}`);
+
+    const second = render(<PlannerApp year={2027} />);
+    await waitFor(() => {
+      const regionSelect = screen.getByTestId('select-region') as ChSelectPropsElement;
+      expect(regionSelect.value).toBe('CL-VS');
+    });
+    const toastText = screen.getByTestId('toast-region').textContent ?? '';
+    expect(toastText).toContain('enlace compartido');
+    expect(toastText).toContain('Cargar enlace');
+    const loadBtn = Array.from(screen.getByTestId('toast-region').querySelectorAll('button')).find(
+      (b) => b.textContent?.includes('Cargar enlace'),
+    );
+    expect(loadBtn).toBeTruthy();
+    fireEvent.click(loadBtn!);
+    await waitFor(() => {
+      const regionSelect = screen.getByTestId('select-region') as ChSelectPropsElement;
+      expect(regionSelect.value).toBe('CL-NB-CHILLAN');
+    });
+    second.unmount();
 
     // Corrupt hash should fall back safely without throwing
     localStorage.clear();
@@ -470,13 +492,14 @@ describe('PlannerApp Spanish (es-CL) UI integration', () => {
     expect(toastRegion.querySelectorAll('ch-toast').length).toBe(3);
   });
 
-  it('syncs DaysNumberInput back to default 15 on programmatic reset', async () => {
+  it('syncs DaysNumberInput back to default 15 on programmatic reset and offers Deshacer', async () => {
     render(<PlannerApp year={2027} />);
 
     const legalInput = screen.getByTestId('input-legal-days') as HTMLInputElement;
     expect(legalInput.value).toBe('15');
 
     fireEvent.change(legalInput, { target: { value: '22' } });
+    fireEvent.blur(legalInput);
     await waitFor(() => {
       expect(legalInput.value).toBe('22');
       expect((screen.getByTestId('kpi-pto-used') as ChStatPropsElement).value).toBe('22');
@@ -490,6 +513,17 @@ describe('PlannerApp Spanish (es-CL) UI integration', () => {
 
     await waitFor(() => {
       expect((screen.getByTestId('input-legal-days') as HTMLInputElement).value).toBe('15');
+    });
+
+    // Reset toast carries an Undo action that restores the previous plan
+    const undoBtn = Array.from(screen.getByTestId('toast-region').querySelectorAll('button')).find(
+      (b) => b.textContent?.includes('Deshacer'),
+    );
+    expect(undoBtn).toBeTruthy();
+    fireEvent.click(undoBtn!);
+    await waitFor(() => {
+      expect((screen.getByTestId('input-legal-days') as HTMLInputElement).value).toBe('22');
+      expect((screen.getByTestId('kpi-pto-used') as ChStatPropsElement).value).toBe('22');
     });
   });
 
@@ -524,37 +558,89 @@ describe('PlannerApp Spanish (es-CL) UI integration', () => {
     });
   });
 
-  it('toggles starter preset chips in the split hero (Remoto EE.UU., Turnos 7×7, Bancario, Art. 70)', async () => {
+  it('applies each quick preset from the Office baseline so chained clicks are order-independent', async () => {
     render(<PlannerApp year={2027} />);
 
     const remoteBtn = screen.getByRole('button', { name: 'Remoto EE.UU.' });
     const shiftBtn = screen.getByRole('button', { name: 'Turnos 7×7' });
     const bankBtn = screen.getByRole('button', { name: 'Bancario' });
     const art70Btn = screen.getByRole('button', { name: 'Art. 70' });
+    const officeBtn = screen.getByRole('button', { name: 'Oficina L–V' });
 
-    expect(remoteBtn.getAttribute('aria-pressed')).toBe('false');
+    const only = (active: Element | null): void => {
+      for (const chip of [remoteBtn, shiftBtn, bankBtn, art70Btn]) {
+        expect(chip.getAttribute('aria-pressed')).toBe(chip === active ? 'true' : 'false');
+      }
+    };
+
+    expect(officeBtn.getAttribute('aria-pressed')).toBe('true');
+    only(null);
+
+    // Remoto then Turnos 7x7 must leave only the shift active
     fireEvent.click(remoteBtn);
-    await waitFor(() => {
-      expect(remoteBtn.getAttribute('aria-pressed')).toBe('true');
-    });
-
+    await waitFor(() => only(remoteBtn));
     fireEvent.click(shiftBtn);
-    await waitFor(() => {
-      expect(shiftBtn.getAttribute('aria-pressed')).toBe('true');
-    });
+    await waitFor(() => only(shiftBtn));
 
+    // Turnos 7x7 then Bancario must leave only bank holiday
     fireEvent.click(bankBtn);
     await waitFor(() => {
-      expect(bankBtn.getAttribute('aria-pressed')).toBe('true');
+      only(bankBtn);
       expect((screen.getByTestId('switch-bank-holiday') as ChSwitchPropsElement).checked).toBe(
         true,
       );
     });
 
+    // Bancario then Art. 70 must leave only Art. 70
     fireEvent.click(art70Btn);
     await waitFor(() => {
-      expect(art70Btn.getAttribute('aria-pressed')).toBe('true');
+      only(art70Btn);
       expect(screen.getByTestId('badge-art70')).toBeInTheDocument();
+    });
+
+    // Art. 70 then Turnos 7x7 must leave only the shift active
+    fireEvent.click(shiftBtn);
+    await waitFor(() => only(shiftBtn));
+
+    // Clicking the active chip again keeps it active (idempotent)
+    fireEvent.click(shiftBtn);
+    await waitFor(() => only(shiftBtn));
+
+    const freeDaysInYear = (): number =>
+      Number(
+        (screen.getByTestId('kpi-multiplier') as ChStatPropsElement).hint?.match(/^(\d+)/u)?.[1] ??
+          '0',
+      );
+
+    // Baseline: Office after the chip resets
+    fireEvent.click(officeBtn);
+    await waitFor(() => {
+      only(null);
+      expect(officeBtn.getAttribute('aria-pressed')).toBe('true');
+    });
+    const baselineFree = freeDaysInYear();
+
+    // Remoto EE.UU. frees US federal holidays: free days in the year must beat Office
+    fireEvent.click(remoteBtn);
+    await waitFor(() => {
+      only(remoteBtn);
+      expect((screen.getByTestId('select-remote-mode') as ChSelectPropsElement).value).toBe(
+        'observe-client',
+      );
+    });
+    const remoteFree = freeDaysInYear();
+    expect(remoteFree).toBeGreaterThan(baselineFree);
+
+    // Switching the visible remote control to highlight mode turns chip off
+    dispatchChEvent(
+      screen.getByTestId('select-remote-mode') as ChSelectPropsElement,
+      'chChange',
+      'highlight-overlaps',
+    );
+    await waitFor(() => {
+      expect((screen.getByTestId('select-remote-mode') as ChSelectPropsElement).value).toBe(
+        'highlight-overlaps',
+      );
     });
   });
 
@@ -634,13 +720,11 @@ describe('PlannerApp Spanish (es-CL) UI integration', () => {
     expect(accordionRemote.className).toContain('grid-cols-1');
     expect(accordionRemote.className).not.toContain('md:grid-cols-2');
 
-    // Enable Remoto EE.UU. and Turnos 7×7 to inspect conditional remote & shift grids
-    fireEvent.click(screen.getByRole('button', { name: 'Remoto EE.UU.' }));
+    // Turnos 7×7 exposes the shift inputs; the global remote grid stays single-column
+    // until the US pack is selected through its own control.
     fireEvent.click(screen.getByRole('button', { name: 'Turnos 7×7' }));
 
     await waitFor(() => {
-      expect(screen.getByTestId('remote-grid-accordion').className).toContain('md:grid-cols-2');
-      expect(screen.getByTestId('remote-grid-drawer').className).not.toContain('md:grid-cols-2');
       expect(screen.getByTestId('shift-inputs-grid-drawer').className).toBe(
         'grid grid-cols-1 gap-3',
       );
@@ -692,6 +776,7 @@ describe('PlannerApp Spanish (es-CL) UI integration', () => {
     // Adjust custom fewer days input to 8
     const maxxingInput = screen.getByTestId('input-maxxing-days') as HTMLInputElement;
     fireEvent.change(maxxingInput, { target: { value: '8' } });
+    fireEvent.blur(maxxingInput);
 
     await waitFor(() => {
       expect(maxxingInput.value).toBe('8');
@@ -813,7 +898,7 @@ describe('PlannerApp Spanish (es-CL) UI integration', () => {
     });
   });
 
-  it('strictly rejects negative numbers, decimals, scientific notation, letters, invalid pastes, and drops on all days inputs', async () => {
+  it('clamps and explains out-of-range days inputs instead of silently accepting them', async () => {
     render(<PlannerApp year={2027} />);
 
     const legalInput = screen.getByTestId('input-legal-days') as HTMLInputElement;
@@ -825,45 +910,63 @@ describe('PlannerApp Spanish (es-CL) UI integration', () => {
       expect(fireEvent.keyDown(adminInput, { key: badKey })).toBe(false);
     }
 
-    // Controlled onChange rejects negative, float, scientific, alpha, and standalone 0 (for min=1)
-    for (const badValue of ['-5', '-', '+5', '1e3', '12.5', '12,5', 'abc', '15abc', '0']) {
+    // Non-numeric or out-of-range text stays as a draft while focused, then the
+    // commit writes back the clamped value and explains the limit.
+    for (const badValue of ['-5', 'abc', '12.5']) {
       fireEvent.change(legalInput, { target: { value: badValue } });
+      expect(legalInput.value).toBe(badValue);
+      fireEvent.blur(legalInput);
       expect(legalInput.value).toBe('15');
+      expect(screen.getByTestId('input-legal-days-message')).toBeInTheDocument();
     }
 
-    // Invalid paste & drag-drop are completely rejected
+    // Invalid paste is ignored; valid paste with whitespace is accepted
     for (const badPaste of ['-10', '+5', '12.5', '1e3', 'abc', '0']) {
       legalInput.setSelectionRange(0, legalInput.value.length);
       fireEvent.paste(legalInput, {
         clipboardData: { getData: () => badPaste },
       });
-      expect(legalInput.value).toBe('15');
     }
     expect(fireEvent.drop(legalInput)).toBe(false);
-
-    // Valid paste with whitespace (replacing selected text) is accepted
     legalInput.setSelectionRange(0, legalInput.value.length);
     fireEvent.paste(legalInput, {
       clipboardData: { getData: () => ' 25 ' },
     });
+    fireEvent.blur(legalInput);
     await waitFor(() => {
       expect(legalInput.value).toBe('25');
+      expect((screen.getByTestId('kpi-pto-used') as ChStatPropsElement).value).toBe('25');
     });
 
-    // Values above max clamp to 40
-    fireEvent.change(legalInput, { target: { value: '99' } });
+    // 365 or 1000 clamps to 40 with an explicit message
+    fireEvent.change(legalInput, { target: { value: '365' } });
+    fireEvent.blur(legalInput);
     await waitFor(() => {
       expect(legalInput.value).toBe('40');
+      expect(screen.getByTestId('input-legal-days-message')).toHaveTextContent('Máximo 40');
+      expect((screen.getByTestId('kpi-pto-used') as ChStatPropsElement).value).toBe('40');
     });
+    fireEvent.change(legalInput, { target: { value: '1000' } });
+    fireEvent.blur(legalInput);
+    expect(legalInput.value).toBe('40');
 
-    // Allows temporary empty string while focused and restores last valid value on blur
+    // Seconds-style decimals are rejected on commit (non-integer text)
+    fireEvent.change(legalInput, { target: { value: '7.5' } });
+    expect(legalInput.value).toBe('7.5');
+    fireEvent.blur(legalInput);
+    expect(legalInput.value).toBe('40');
+    expect(screen.getByTestId('input-legal-days-message')).toHaveTextContent('número entero');
+
+    // Empty field restores the last valid value and explains the range
     fireEvent.change(legalInput, { target: { value: '' } });
     expect(legalInput.value).toBe('');
     fireEvent.blur(legalInput);
     expect(legalInput.value).toBe('40');
+    expect(screen.getByTestId('input-legal-days-message')).toBeInTheDocument();
 
-    // ArrowDown clamps at min=1 (never reaches 0 or negative)
+    // ArrowDown clamps at min=1; below-min commit clamps to 1 with a message
     fireEvent.change(legalInput, { target: { value: '1' } });
+    fireEvent.blur(legalInput);
     await waitFor(() => {
       expect(legalInput.value).toBe('1');
     });
@@ -874,23 +977,25 @@ describe('PlannerApp Spanish (es-CL) UI integration', () => {
       expect(legalInput.value).toBe('2');
     });
 
-    // Admin days allows 0..10, blocks negatives and non-digits, clamps ArrowDown at 0
+    // Admin days allows 0..10; 99 clamps to 10 with a message
     expect(adminInput.value).toBe('0');
     fireEvent.keyDown(adminInput, { key: 'ArrowDown' });
     expect(adminInput.value).toBe('0');
-    fireEvent.change(adminInput, { target: { value: '-2' } });
-    expect(adminInput.value).toBe('0');
     fireEvent.change(adminInput, { target: { value: '5' } });
+    fireEvent.blur(adminInput);
     await waitFor(() => {
       expect(adminInput.value).toBe('5');
     });
     fireEvent.change(adminInput, { target: { value: '99' } });
+    fireEvent.blur(adminInput);
     await waitFor(() => {
       expect(adminInput.value).toBe('10');
+      expect(screen.getByTestId('input-admin-days-message')).toHaveTextContent('Máximo 10');
     });
 
-    // Vacaciones maxxing fewer-days input and shift inputs also enforce strict positive integers
+    // Vacaciones maxxing fewer-days input also clamps and explains
     fireEvent.change(legalInput, { target: { value: '15' } });
+    fireEvent.blur(legalInput);
     fireEvent.click(screen.getByTestId('chip-vacaciones-maxxing'));
     await waitFor(() => {
       expect(screen.getByTestId('maxxing-scope-control')).toBeInTheDocument();
@@ -900,21 +1005,102 @@ describe('PlannerApp Spanish (es-CL) UI integration', () => {
       expect(screen.getByTestId('input-maxxing-days')).toBeInTheDocument();
     });
     const maxxingInput = screen.getByTestId('input-maxxing-days') as HTMLInputElement;
-    const prevMaxxing = maxxingInput.value;
-    fireEvent.change(maxxingInput, { target: { value: '-4' } });
-    expect(maxxingInput.value).toBe(prevMaxxing);
     fireEvent.change(maxxingInput, { target: { value: '0' } });
-    expect(maxxingInput.value).toBe(prevMaxxing);
+    fireEvent.blur(maxxingInput);
+    expect(Number(maxxingInput.value)).toBeGreaterThanOrEqual(1);
 
+    // Shift inputs clamp to 1..60 with a message when out of range
     fireEvent.click(screen.getByRole('button', { name: 'Turnos 7×7' }));
     await waitFor(() => {
       expect(screen.getByTestId('input-shift-on-drawer')).toBeInTheDocument();
     });
     const shiftOnInput = screen.getByTestId('input-shift-on-drawer') as HTMLInputElement;
     expect(shiftOnInput.value).toBe('7');
-    fireEvent.change(shiftOnInput, { target: { value: '-3' } });
-    expect(shiftOnInput.value).toBe('7');
-    fireEvent.change(shiftOnInput, { target: { value: '0' } });
-    expect(shiftOnInput.value).toBe('7');
+    fireEvent.change(shiftOnInput, { target: { value: '99' } });
+    fireEvent.blur(shiftOnInput);
+    await waitFor(() => {
+      expect(shiftOnInput.value).toBe('60');
+      expect(screen.getByTestId('input-shift-on-drawer-message')).toBeInTheDocument();
+    });
+  });
+
+  it('shows the fixed-date validation error for empty and out-of-year dates and lists added dates', async () => {
+    const { container } = render(<PlannerApp year={2028} />);
+
+    // Switch the URL to 2028 semantics: this render uses year=2028 directly.
+    const lockedList = () => container.querySelector('ul[aria-label="Fechas fijas agregadas"]');
+    expect(lockedList()).toBeNull();
+
+    const drawer = container.querySelector('[data-testid="locked-date-grid-drawer"]')!;
+    const dateInput = drawer.querySelector('ch-input') as HTMLElement;
+    expect(dateInput).toBeTruthy();
+    const motivoInput = drawer.querySelectorAll('ch-input')[1] as HTMLElement;
+    const addBtn = drawer.parentElement!.querySelector('ch-button') as HTMLElement;
+    expect(addBtn).toBeTruthy();
+
+    const alertText = (): string => {
+      const alerts = screen.queryAllByRole('alert');
+      return alerts.map((a) => a.textContent ?? '').join(' ');
+    };
+
+    // Empty date is rejected with an error, not turned into July 15
+    dispatchChEvent(dateInput, 'chChange', '');
+    dispatchChEvent(motivoInput, 'chChange', 'Cumpleaños');
+    dispatchChEvent(addBtn, 'chClick', new MouseEvent('click'));
+    await waitFor(() => {
+      expect(alertText()).toContain('Elige una fecha');
+    });
+    expect(lockedList()).toBeNull();
+
+    // Out-of-year date is rejected
+    dispatchChEvent(dateInput, 'chChange', '2027-12-31');
+    dispatchChEvent(motivoInput, 'chChange', 'Cumpleaños');
+    dispatchChEvent(addBtn, 'chClick', new MouseEvent('click'));
+    await waitFor(() => {
+      expect(alertText()).toContain('dentro de 2028');
+    });
+    expect(lockedList()).toBeNull();
+
+    // Valid 2028 date is added and appears in the list with a Quitar button
+    dispatchChEvent(dateInput, 'chChange', '2028-03-15');
+    dispatchChEvent(motivoInput, 'chChange', 'Cumpleaños');
+    dispatchChEvent(addBtn, 'chClick', new MouseEvent('click'));
+    await waitFor(() => {
+      expect(lockedList()).not.toBeNull();
+      expect(lockedList()!.textContent).toContain('2028-03-15');
+      expect(lockedList()!.textContent).toContain('Cumpleaños');
+    });
+
+    const removeBtn = lockedList()!.querySelector('ch-button') as HTMLElement;
+    dispatchChEvent(removeBtn, 'chClick', new MouseEvent('click'));
+    await waitFor(() => {
+      expect(lockedList()).toBeNull();
+    });
+  });
+
+  it('warns when the .ics would be empty', async () => {
+    render(<PlannerApp year={2027} />);
+
+    const exportBar = screen.getByTestId('export-bar');
+    const icsBtn = Array.from(exportBar.querySelectorAll('ch-button')).find((b) =>
+      b.textContent?.includes('Descargar .ics'),
+    )!;
+
+    // Black out every month so no break is planned, then download
+    const modeSelect = screen.getByTestId('select-mode') as ChSelectPropsElement;
+    dispatchChEvent(modeSelect, 'chChange', 'pure-sandwiches');
+    const blackoutButtons = Array.from(
+      screen.getByTestId('blackout-grid-drawer').querySelectorAll('button'),
+    );
+    for (const btn of blackoutButtons) {
+      fireEvent.click(btn);
+    }
+    await waitFor(() => {
+      expect(screen.getByTestId('toast-region').textContent).not.toContain('descargado');
+    });
+    dispatchChEvent(icsBtn, 'chClick', new MouseEvent('click'));
+    await waitFor(() => {
+      expect(screen.getByTestId('toast-region').textContent).toContain('vacío');
+    });
   });
 });

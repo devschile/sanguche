@@ -18,6 +18,8 @@ import {
   decodePlanFromHash,
   encodePlanToHash,
   formatDateEsCL,
+  formatMultiplierEs,
+  formatNumberEs,
   generateIcs,
   generatePtoRequestText,
   loadStoredProfile,
@@ -59,8 +61,11 @@ const MAX_ACTIVE_TOASTS = 3;
 const THEME_STORAGE_KEY = 'sanguche:theme';
 
 function formatDaysShort(value: number): string {
-  const num = Number.isInteger(value) ? String(value) : String(value).replace('.', ',');
-  return `${num} ${value === 1 ? 'día hábil' : 'días hábiles'}`;
+  return `${formatNumberEs(value)} ${value === 1 ? 'día hábil' : 'días hábiles'}`;
+}
+
+function sameProfile(a: PlannerProfile, b: PlannerProfile): boolean {
+  return JSON.stringify(a) === JSON.stringify(b);
 }
 
 function countActiveAdvancedSettings(profile: PlannerProfile): number {
@@ -131,32 +136,52 @@ export function PlannerApp({ year }: PlannerAppProps): ReactNode {
   const [highlightedMonth, setHighlightedMonth] = useState<number | null>(null);
   const hasHydratedRef = useRef(false);
   const skipNextPersistRef = useRef(false);
+  const pendingSharedRef = useRef<PlannerProfile | null>(null);
   const highlightTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const toastRegionRef = useRef<ComponentRef<typeof ChToastRegion>>(null);
 
-  const pushToast = useCallback((message: string, variant: ToastVariant = 'positive'): void => {
-    if (typeof document === 'undefined') {
-      return;
-    }
-    const region = toastRegionRef.current;
-    if (!region) {
-      return;
-    }
+  const pushToast = useCallback(
+    (
+      message: string,
+      variant: ToastVariant = 'positive',
+      action?: { label: string; onClick: () => void },
+    ): void => {
+      if (typeof document === 'undefined') {
+        return;
+      }
+      const region = toastRegionRef.current;
+      if (!region) {
+        return;
+      }
 
-    defineChToast();
+      defineChToast();
 
-    while (region.children.length >= MAX_ACTIVE_TOASTS) {
-      region.firstElementChild?.remove();
-    }
+      while (region.children.length >= MAX_ACTIVE_TOASTS) {
+        region.firstElementChild?.remove();
+      }
 
-    const toast = document.createElement('ch-toast') as ChToastElementLike;
-    toast.variant = variant;
-    toast.setAttribute('variant', variant);
-    toast.dismissLabel = 'Cerrar notificación';
-    toast.setAttribute('dismiss-label', 'Cerrar notificación');
-    toast.textContent = message;
-    region.appendChild(toast);
-  }, []);
+      const toast = document.createElement('ch-toast') as ChToastElementLike;
+      toast.variant = variant;
+      toast.setAttribute('variant', variant);
+      toast.dismissLabel = 'Cerrar notificación';
+      toast.setAttribute('dismiss-label', 'Cerrar notificación');
+      toast.textContent = message;
+      if (action) {
+        const actionButton = document.createElement('button');
+        actionButton.type = 'button';
+        actionButton.textContent = action.label;
+        actionButton.style.cssText =
+          'margin-left:0.75rem;padding:0;border:0;background:none;color:inherit;font:inherit;font-weight:600;text-decoration:underline;cursor:pointer;';
+        actionButton.addEventListener('click', () => {
+          action.onClick();
+          toast.remove();
+        });
+        toast.appendChild(actionButton);
+      }
+      region.appendChild(toast);
+    },
+    [],
+  );
 
   useEffect(() => {
     defineChToast();
@@ -186,8 +211,31 @@ export function PlannerApp({ year }: PlannerAppProps): ReactNode {
       if (hash.startsWith('#plan=')) {
         const decoded = decodePlanFromHash(hash, year);
         if (decoded.ok) {
-          setProfile(decoded.profile);
-          pushToast('Plan cargado desde el enlace compartido.', 'default');
+          const stored = loadStoredProfile(year);
+          if (stored && !sameProfile(stored, decoded.profile)) {
+            // Do not overwrite a saved plan silently: start from the local plan
+            // and offer to load the shared one.
+            setProfile(stored);
+            pendingSharedRef.current = decoded.profile;
+            pushToast(
+              'Llegaste por un enlace compartido que reemplazaría tu plan guardado.',
+              'warning',
+              {
+                label: 'Cargar enlace',
+                onClick: () => {
+                  const shared = pendingSharedRef.current;
+                  pendingSharedRef.current = null;
+                  if (shared) {
+                    setProfile(shared);
+                    pushToast('Plan cargado desde el enlace compartido.', 'default');
+                  }
+                },
+              },
+            );
+          } else {
+            setProfile(decoded.profile);
+            pushToast('Plan cargado desde el enlace compartido.', 'default');
+          }
         } else {
           const stored = loadStoredProfile(year);
           setProfile(stored ?? DEFAULT_PLANNER_PROFILE(year));
@@ -432,6 +480,13 @@ export function PlannerApp({ year }: PlannerAppProps): ReactNode {
 
   const handleDownloadIcs = useCallback((): void => {
     try {
+      if (plan.plannedBreaks.length === 0) {
+        pushToast(
+          'Tu plan no tiene descansos con días pedidos: el .ics se descargaría vacío. Marca un sánguche o un día en el calendario primero.',
+          'warning',
+        );
+        return;
+      }
       const icsContent = generateIcs(plan);
       const blob = new Blob([icsContent], { type: 'text/calendar;charset=utf-8' });
       const objectUrl = URL.createObjectURL(blob);
@@ -465,6 +520,8 @@ export function PlannerApp({ year }: PlannerAppProps): ReactNode {
   }, [plan, year, pushToast]);
 
   const handleReset = useCallback((): void => {
+    const previousProfile = profile;
+    const hadHash = typeof window !== 'undefined' && window.location.hash.startsWith('#plan=');
     skipNextPersistRef.current = true;
     clearStoredProfile(year);
     if (typeof window !== 'undefined' && window.location.hash) {
@@ -472,8 +529,18 @@ export function PlannerApp({ year }: PlannerAppProps): ReactNode {
     }
     setProfile(DEFAULT_PLANNER_PROFILE(year));
     trackEvent('plan_reset', { year });
-    pushToast(`Plan ${year} restablecido a los valores por defecto.`, 'default');
-  }, [year, pushToast]);
+    pushToast(`Plan ${year} restablecido a los valores por defecto.`, 'default', {
+      label: 'Deshacer',
+      onClick: () => {
+        skipNextPersistRef.current = true;
+        setProfile(previousProfile);
+        pushToast('Cambios recuperados.', 'positive');
+      },
+    });
+    if (hadHash) {
+      pushToast('El enlace compartido también se quitó de la barra de direcciones.', 'default');
+    }
+  }, [profile, year, pushToast]);
 
   const handleYearLinkClick = useCallback(
     (targetYear: SupportedYear): void => {
@@ -553,7 +620,7 @@ export function PlannerApp({ year }: PlannerAppProps): ReactNode {
                         {formatDateEsCL(block.endDate, { shortMonth: true })}
                       </time>
                       <ChBadge variant={block.multiplier >= 3 ? 'positive' : 'default'}>
-                        {block.totalDays} días libres · {block.multiplier.toFixed(1)}×
+                        {block.totalDays} días libres · {formatMultiplierEs(block.multiplier, 1)}
                       </ChBadge>
                     </div>
                     <p className="mt-1 text-xs sm:text-sm" style={{ color: 'var(--accent)' }}>
