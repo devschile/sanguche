@@ -628,6 +628,15 @@ export function PlannerApp({ year }: PlannerAppProps): ReactNode {
       <div className="ch-container flex flex-col gap-8 px-4 sm:px-6">
         <PlanNotices warnings={plan.warnings} />
 
+        <CustomizationPanel
+          profile={profile}
+          drawerOpen={drawerOpen}
+          daysByDate={daysByDate}
+          onDrawerOpenChange={setDrawerOpen}
+          onUpdateProfile={handleUpdateProfile}
+          onModeChange={handleModeChange}
+        />
+
         {profile.optimizationMode === 'vacaciones-maxxing' ? (
           <VacacionesMaxxingPanel
             year={year}
@@ -691,15 +700,6 @@ export function PlannerApp({ year }: PlannerAppProps): ReactNode {
             </div>
           </section>
         ) : null}
-
-        <CustomizationPanel
-          profile={profile}
-          drawerOpen={drawerOpen}
-          daysByDate={daysByDate}
-          onDrawerOpenChange={setDrawerOpen}
-          onUpdateProfile={handleUpdateProfile}
-          onModeChange={handleModeChange}
-        />
 
         <YearCalendar
           year={year}
