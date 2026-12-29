@@ -335,15 +335,27 @@ export function HeroKpiBar({
           aria-label="Resumen de métricas"
         >
           <div className="flex flex-col gap-2.5" data-testid="kpi-summary-bar" aria-live="polite">
-            <div style={{ color: 'var(--accent)' }}>
-              <ChStat
-                label="Multiplicador"
-                value={multiplierFormatted}
-                hint={`${kpis.totalYearFreeDays} días libres en ${year}`}
-                tone="default"
-                data-testid="kpi-multiplier"
-              />
-            </div>
+            {profile.showMultiplier ? (
+              <div style={{ color: 'var(--accent)' }}>
+                <ChStat
+                  label="Multiplicador"
+                  value={multiplierFormatted}
+                  hint={`${kpis.totalYearFreeDays} días libres en ${year}`}
+                  tone="default"
+                  data-testid="kpi-multiplier"
+                />
+              </div>
+            ) : (
+              <div style={{ color: 'var(--accent)' }}>
+                <ChStat
+                  label={`Días libres en ${year}`}
+                  value={String(kpis.totalYearFreeDays)}
+                  hint="Días del año en que no trabajas"
+                  tone="default"
+                  data-testid="kpi-year-free-days"
+                />
+              </div>
+            )}
 
             <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
               <ChStat

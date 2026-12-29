@@ -103,6 +103,7 @@ const LOCKED_KIND_OPTIONS: Array<{ label: string; value: LockedDateEntry['kind']
 ];
 
 const ACCORDION_ITEMS = [
+  { value: 'display', title: 'Visualización' },
   { value: 'schedule', title: 'Jornada laboral y turnos rotativos' },
   { value: 'visperas-remote', title: 'Vísperas y feriados remotos (desde Chile)' },
   { value: 'rules-locked', title: 'Art. 70, meses bloqueados y fechas fijas' },
@@ -971,6 +972,7 @@ export function CustomizationPanel({
 
             <div className="hidden sm:block">
               <ChAccordion
+                data-testid="customization-accordion"
                 items={ACCORDION_ITEMS}
                 value={openAccordion}
                 onChChange={(event) => {
@@ -980,6 +982,23 @@ export function CustomizationPanel({
                   handleAccordionChange(event.detail);
                 }}
               >
+                <div slot="panel-display">
+                  <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                    <ChSwitch
+                      label="Mostrar multiplicador"
+                      name="show-multiplier"
+                      data-testid="switch-show-multiplier"
+                      checked={profile.showMultiplier}
+                      hint="Muestra el indicador «multiplicador» (días libres por día pedido) en las tarjetas y el resumen."
+                      onChChange={(event) => {
+                        onUpdateProfile((prev) => ({
+                          ...prev,
+                          showMultiplier: Boolean(event.detail),
+                        }));
+                      }}
+                    />
+                  </div>
+                </div>
                 <div slot="panel-schedule">{renderScheduleSection('accordion')}</div>
                 <div slot="panel-visperas-remote">
                   {renderVisperasAndRemoteSection('accordion')}

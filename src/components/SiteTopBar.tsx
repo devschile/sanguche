@@ -8,6 +8,7 @@ import { SUPPORTED_YEARS, type PlanKpis, type SupportedYear } from '@/types';
 export interface SiteTopBarProps {
   year: SupportedYear;
   kpis: PlanKpis;
+  showMultiplier?: boolean;
   theme: 'dark' | 'light';
   onYearLinkClick: (targetYear: SupportedYear) => void;
   onToggleTheme: () => void;
@@ -20,6 +21,7 @@ function formatCompactDays(value: number): string {
 export function SiteTopBar({
   year,
   kpis,
+  showMultiplier = false,
   theme,
   onYearLinkClick,
   onToggleTheme,
@@ -78,10 +80,14 @@ export function SiteTopBar({
           <span>{formatCompactDays(kpis.ptoUsedTotal)}d pedidos</span>
           <span>→</span>
           <span style={{ color: 'var(--text)' }}>{kpis.totalFreeDaysAchieved}d libres</span>
-          <span>·</span>
-          <span className="font-mono" style={{ color: 'var(--accent)' }}>
-            {multiplierLabel}
-          </span>
+          {showMultiplier ? (
+            <>
+              <span>·</span>
+              <span className="font-mono" style={{ color: 'var(--accent)' }}>
+                {multiplierLabel}
+              </span>
+            </>
+          ) : null}
         </div>
 
         <div className="flex shrink-0 items-center gap-2 sm:gap-3">

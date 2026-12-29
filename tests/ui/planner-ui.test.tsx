@@ -211,15 +211,59 @@ describe('PlannerApp Spanish (es-CL) UI integration', () => {
     expect(ptoUsedStat.label).toBe('Días pedidos');
     expect(Number(ptoUsedStat.value)).toBeGreaterThan(0);
 
-    const multiplierStat = screen.getByTestId('kpi-multiplier') as ChStatPropsElement;
-    expect(multiplierStat.label).toBe('Multiplicador');
-    expect(multiplierStat.value).toMatch(/^\d+,\d×$/u);
+    expect(screen.queryByTestId('kpi-multiplier')).toBeNull();
+    const yearFreeStat = screen.getByTestId('kpi-year-free-days') as ChStatPropsElement;
+    expect(yearFreeStat.label).toBe('Días libres en 2027');
+    expect(Number(yearFreeStat.value)).toBeGreaterThan(0);
 
     expect(
       screen.getByText(
         'Basado en la legislación chilena vigente. El Congreso puede aprobar feriados puente adicionales.',
       ),
     ).toBeInTheDocument();
+  });
+
+  it('hides the multiplier everywhere by default and reveals it via the settings toggle', async () => {
+    const { container } = render(<PlannerApp year={2027} />);
+
+    // The word "multiplicador" and the × format appear in none of the
+    // default UI (hero, top bar, cards, settings, mode selector).
+    expect(container.textContent).not.toMatch(/multiplicador/iu);
+    expect(container.textContent).not.toMatch(/\d+,\d×/u);
+    expect(screen.queryByTestId('kpi-multiplier')).toBeNull();
+    expect(screen.getByTestId('kpi-year-free-days')).toBeInTheDocument();
+
+    openCustomization(container);
+    const modeSelect = screen.getByTestId('select-mode') as ChSelectPropsElement;
+    expect(modeSelect.value).toBe('max-multiplier');
+    // After opening settings the only mentions are the hidden switch's
+    // label and help text inside the accordion; nothing visible changes.
+    const accordion = screen.getByTestId('customization-accordion');
+    const insideAccordion = (el: Element | null): boolean => el !== null && accordion.contains(el);
+    expect(screen.queryAllByText(/multiplicador/iu).filter((el) => !insideAccordion(el))).toEqual(
+      [],
+    );
+    expect(container.textContent).not.toMatch(/\d+,\d×/u);
+
+    const toggle = screen.getByTestId('switch-show-multiplier') as ChSwitchPropsElement;
+    expect(insideAccordion(toggle)).toBe(true);
+    expect(toggle.checked).toBe(false);
+
+    dispatchChEvent(toggle, 'chChange', true);
+    await waitFor(() => {
+      expect(screen.getByTestId('kpi-multiplier')).toBeInTheDocument();
+    });
+    const multiplierStat = screen.getByTestId('kpi-multiplier') as ChStatPropsElement;
+    expect(multiplierStat.label).toBe('Multiplicador');
+    expect(multiplierStat.value).toMatch(/^\d+,\d×$/u);
+    expect(screen.queryByTestId('kpi-year-free-days')).toBeNull();
+
+    // Toggling it back off hides it again.
+    dispatchChEvent(toggle, 'chChange', false);
+    await waitFor(() => {
+      expect(screen.queryByTestId('kpi-multiplier')).toBeNull();
+    });
+    expect(screen.getByTestId('kpi-year-free-days')).toBeInTheDocument();
   });
 
   it('switches optimization modes (Solo sánguches puros & Recarga distribuida) and updates KPIs', async () => {
@@ -621,10 +665,7 @@ describe('PlannerApp Spanish (es-CL) UI integration', () => {
     await waitFor(() => only(shiftBtn));
 
     const freeDaysInYear = (): number =>
-      Number(
-        (screen.getByTestId('kpi-multiplier') as ChStatPropsElement).hint?.match(/^(\d+)/u)?.[1] ??
-          '0',
-      );
+      Number((screen.getByTestId('kpi-year-free-days') as ChStatPropsElement).value ?? '0');
 
     // Baseline: Office after the chip resets
     fireEvent.click(officeBtn);

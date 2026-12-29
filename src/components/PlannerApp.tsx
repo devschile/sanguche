@@ -608,6 +608,7 @@ export function PlannerApp({ year }: PlannerAppProps): ReactNode {
         year={year}
         kpis={plan.kpis}
         theme={theme}
+        showMultiplier={profile.showMultiplier}
         onYearLinkClick={handleYearLinkClick}
         onToggleTheme={handleToggleTheme}
       />
@@ -653,6 +654,7 @@ export function PlannerApp({ year }: PlannerAppProps): ReactNode {
           opportunities={plan.topSandwiches}
           daysByDate={daysByDate}
           isMaxxingMode={profile.optimizationMode === 'vacaciones-maxxing'}
+          showMultiplier={profile.showMultiplier}
           onToggleSandwich={handleToggleSandwich}
           onJumpToMonth={handleJumpToMonth}
         />
@@ -675,8 +677,14 @@ export function PlannerApp({ year }: PlannerAppProps): ReactNode {
                         {formatDateEsCL(block.startDate, { shortMonth: true })} –{' '}
                         {formatDateEsCL(block.endDate, { shortMonth: true })}
                       </time>
-                      <ChBadge variant={block.multiplier >= 3 ? 'positive' : 'default'}>
-                        {block.totalDays} días libres · {formatMultiplierEs(block.multiplier, 1)}
+                      <ChBadge
+                        variant={
+                          profile.showMultiplier && block.multiplier >= 3 ? 'positive' : 'default'
+                        }
+                      >
+                        {profile.showMultiplier
+                          ? `${block.totalDays} días libres · ${formatMultiplierEs(block.multiplier, 1)}`
+                          : `${block.totalDays} días libres`}
                       </ChBadge>
                     </div>
                     <p className="mt-1 text-xs sm:text-sm" style={{ color: 'var(--accent)' }}>
