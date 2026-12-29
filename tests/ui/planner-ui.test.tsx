@@ -1173,6 +1173,9 @@ describe('PlannerApp Spanish (es-CL) UI integration', () => {
 
   it('persists Undo after Reset and protects saved plans during hashchange events', async () => {
     render(<PlannerApp year={2027} />);
+    await waitFor(() => {
+      expect(document.documentElement.getAttribute('data-theme')).toBe('light');
+    });
 
     const legalInput = screen.getByTestId('input-legal-days') as HTMLInputElement;
     // Live KPI update on valid in-range typing (before blur)

@@ -127,6 +127,7 @@ export function PlannerApp({ year }: PlannerAppProps): ReactNode {
   const pendingSharedRef = useRef<PlannerProfile | null>(null);
   const profileRef = useRef<PlannerProfile>(profile);
   const highlightTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const scrollRafRef = useRef<number | null>(null);
   const toastRegionRef = useRef<ComponentRef<typeof ChToastRegion>>(null);
 
   useEffect(() => {
@@ -261,6 +262,7 @@ export function PlannerApp({ year }: PlannerAppProps): ReactNode {
         applyDocumentTheme('light');
       }
 
+      let shouldPersistEarlyEdit = false;
       if (hash.startsWith('#plan=')) {
         applyOrPromptSharedHash(hash, 'mount');
       } else {
@@ -268,11 +270,15 @@ export function PlannerApp({ year }: PlannerAppProps): ReactNode {
         if (stored) {
           setProfile(stored);
         } else {
+          shouldPersistEarlyEdit = !sameProfile(profileRef.current, DEFAULT_PLANNER_PROFILE(year));
           setProfile((prev) => (prev.year === year ? prev : DEFAULT_PLANNER_PROFILE(year)));
         }
       }
 
       hasHydratedRef.current = true;
+      if (shouldPersistEarlyEdit) {
+        saveStoredProfile(profileRef.current);
+      }
     });
 
     return () => {
@@ -284,6 +290,9 @@ export function PlannerApp({ year }: PlannerAppProps): ReactNode {
     return () => {
       if (highlightTimerRef.current !== null) {
         clearTimeout(highlightTimerRef.current);
+      }
+      if (scrollRafRef.current !== null && typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(scrollRafRef.current);
       }
     };
   }, []);
@@ -464,18 +473,27 @@ export function PlannerApp({ year }: PlannerAppProps): ReactNode {
       }, 2200);
 
       const scrollToMonth = (): void => {
+        scrollRafRef.current = null;
         if (typeof document !== 'undefined') {
-          document.getElementById(`calendar-month-${month}`)?.scrollIntoView({
-            behavior: 'smooth',
-            block: 'center',
-          });
+          const target = document.getElementById(`calendar-month-${month}`);
+          if (typeof target?.scrollIntoView === 'function') {
+            target.scrollIntoView({
+              behavior: 'smooth',
+              block: 'center',
+            });
+          }
         }
       };
+
+      if (scrollRafRef.current !== null && typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(scrollRafRef.current);
+        scrollRafRef.current = null;
+      }
 
       if (calendarFilter !== 'all') {
         setCalendarFilter('all');
         if (typeof requestAnimationFrame === 'function') {
-          requestAnimationFrame(scrollToMonth);
+          scrollRafRef.current = requestAnimationFrame(scrollToMonth);
         } else {
           scrollToMonth();
         }

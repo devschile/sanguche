@@ -62,11 +62,17 @@ export function DaysNumberInput({
   const [draft, setDraft] = useState<string>(() => String(value));
   const [prevValue, setPrevValue] = useState<number>(value);
   const [message, setMessage] = useState<string | null>(null);
+  const [selfCommittedValue, setSelfCommittedValue] = useState<number | null>(null);
 
   if (prevValue !== value) {
     setPrevValue(value);
     setDraft(String(value));
-    setMessage(null);
+    if (selfCommittedValue === value) {
+      setSelfCommittedValue(null);
+    } else {
+      setMessage(null);
+      setSelfCommittedValue(null);
+    }
   }
 
   const messageId = message ? `${inputId}-message` : undefined;
@@ -90,6 +96,7 @@ export function DaysNumberInput({
       setDraft(String(max));
       setMessage(maxMessageText);
       if (max !== value) {
+        setSelfCommittedValue(max);
         onValueChange(max);
       }
       return;
@@ -98,6 +105,7 @@ export function DaysNumberInput({
       setDraft(String(min));
       setMessage(minMessageText);
       if (min !== value) {
+        setSelfCommittedValue(min);
         onValueChange(min);
       }
       return;
@@ -184,6 +192,7 @@ export function DaysNumberInput({
       setDraft(String(max));
       setMessage(maxMessageText);
       if (max !== value) {
+        setSelfCommittedValue(max);
         onValueChange(max);
       }
       return;

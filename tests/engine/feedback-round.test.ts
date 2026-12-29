@@ -59,7 +59,7 @@ describe('generateIcs feedback regressions', () => {
 
     expect(ics).toContain('Fechas fijas tipo «Libre de empresa»');
     expect(ics).toContain('10 de marzo de 2027 (Cierre empresa)');
-    expect(ics).toMatch(/multiplicador \d+,\d{2}×/u);
+    expect(ics).toMatch(/multiplicador \d+\\,\d{2}×/u);
     expect(ics).not.toContain('2027-03-11');
   });
 
