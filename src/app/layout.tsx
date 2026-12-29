@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import { Fira_Sans, Inconsolata } from 'next/font/google';
 import type { ReactNode } from 'react';
+import { THEME_INIT_SCRIPT } from '@/lib/theme-bootstrap';
 import './globals.css';
 
 const firaSans = Fira_Sans({
@@ -69,7 +70,7 @@ export default function RootLayout({ children }: { children: ReactNode }): React
       className={`${firaSans.variable} ${inconsolata.variable}`}
     >
       <head>
-        <script src="/theme-init.js" />
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>
       <body>{children}</body>
     </html>

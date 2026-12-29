@@ -63,6 +63,36 @@ describe('generateIcs feedback regressions', () => {
     expect(ics).toContain('Días a solicitar: 1 día hábil (11 mar).');
   });
 
+  it('notes unlocked company-off days inside a break and keeps multiple events independent', () => {
+    const profile: PlannerProfile = {
+      ...DEFAULT_PLANNER_PROFILE(2027),
+      legalDays: 3,
+      visperas: { sep17: 'off', dec24: 'off', dec31: 'off' },
+      manualOverrides: { '2027-12-28': 'on' },
+    };
+    const plan = optimizePlan(profile, dataset2027);
+    const ics = generateIcs(plan, { dtStamp: '20270101T120000Z' }).replaceAll('\r\n ', '');
+    const events = ics
+      .split('BEGIN:VEVENT')
+      .slice(1)
+      .map((event) => event.split('END:VEVENT')[0]);
+
+    // One VEVENT per planned break, each carrying only its own company-off note
+    expect(events).toHaveLength(plan.plannedBreaks.length);
+    const christmas = events.find((event) =>
+      event.includes('SUMMARY:Vacaciones Sánguche — Navidad'),
+    )!;
+    expect(christmas).toContain(
+      'Días libres de empresa incluidos en este descanso (no se piden): 24 de diciembre de 2027.',
+    );
+    // The December 31 company-off is outside the break and must not leak into it
+    expect(christmas).not.toContain('31 de diciembre');
+    const newYear = events.find((event) =>
+      event.includes('SUMMARY:Vacaciones Sánguche — Año Nuevo'),
+    )!;
+    expect(newYear).not.toContain('Días libres de empresa');
+  });
+
   it('does not emit events for a plan with no PTO, and keeps the empty VCALENDAR valid', () => {
     const plan = optimizePlan(
       {

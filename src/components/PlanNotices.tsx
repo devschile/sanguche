@@ -7,7 +7,9 @@ export interface PlanNoticesProps {
 }
 
 export function PlanNotices({ warnings }: PlanNoticesProps): ReactNode {
-  const [collapsed, setCollapsed] = useState(false);
+  // Collapsed by default: the notice bar stays visible above the fold, and the
+  // warnings only expand when the user asks for them.
+  const [collapsed, setCollapsed] = useState(true);
   const listId = useId();
 
   if (warnings.length === 0) {
