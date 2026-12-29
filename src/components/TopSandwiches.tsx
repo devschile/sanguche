@@ -10,6 +10,7 @@ export interface TopSandwichesProps {
   year: SupportedYear;
   opportunities: readonly SandwichOpportunity[];
   daysByDate: ReadonlyMap<IsoDate, ResolvedDay>;
+  isMaxxingMode?: boolean;
   onToggleSandwich: (opportunity: SandwichOpportunity, action: 'apply' | 'remove') => void;
   onJumpToMonth?: (month: number) => void;
 }
@@ -24,12 +25,13 @@ export function TopSandwiches({
   year,
   opportunities,
   daysByDate,
+  isMaxxingMode = false,
   onToggleSandwich,
   onJumpToMonth,
 }: TopSandwichesProps): ReactNode {
   const [showAll, setShowAll] = useState(false);
 
-  const featured = opportunities.length > 1 ? opportunities[0] : null;
+  const featured = !isMaxxingMode && opportunities.length > 1 ? opportunities[0] : null;
   const gridSource = featured ? opportunities.slice(1) : opportunities;
   const visibleItems = showAll ? gridSource : gridSource.slice(0, DEFAULT_VISIBLE_COUNT);
   const hasMore = gridSource.length > DEFAULT_VISIBLE_COUNT;
@@ -152,6 +154,12 @@ export function TopSandwiches({
             <p className="mt-1 text-sm" style={{ color: 'var(--text-muted)' }}>
               Mejores puentes y escapadas calculados para tu jornada, región y feriados activos.
             </p>
+            {isMaxxingMode ? (
+              <p className="mt-1 text-xs" style={{ color: 'var(--accent)' }}>
+                En modo Vacaciones maxxing, aplicar un sánguche fija esos días manualmente y
+                descuenta saldo de tu racha continua.
+              </p>
+            ) : null}
           </div>
           {hasMore ? (
             <ChButton variant="ghost" size="sm" onChClick={() => setShowAll((prev) => !prev)}>

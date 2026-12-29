@@ -58,7 +58,9 @@ describe('generateIcs feedback regressions', () => {
     const ics = generateIcs(plan).replaceAll('\r\n ', '');
 
     expect(ics).toContain('Fechas fijas tipo «Libre de empresa»');
-    expect(ics).toContain('10 de marzo de 2027');
+    expect(ics).toContain('10 de marzo de 2027 (Cierre empresa)');
+    expect(ics).toMatch(/multiplicador \d+,\d{2}×/u);
+    expect(ics).not.toContain('2027-03-11');
   });
 
   it('does not emit events for a plan with no PTO, and keeps the empty VCALENDAR valid', () => {
@@ -76,31 +78,109 @@ describe('generateIcs feedback regressions', () => {
   });
 });
 
+describe('optimizer mode and bank holiday warnings', () => {
+  const dataset2027 = getHolidayDataset(2027);
+  const dataset2028 = getHolidayDataset(2028);
+
+  it('reports up to 1 workday for pure-sandwiches and warns when distributed leaves days unspent', () => {
+    const pure = optimizePlan(
+      { ...DEFAULT_PLANNER_PROFILE(2027), optimizationMode: 'pure-sandwiches', legalDays: 15 },
+      dataset2027,
+    );
+    expect(pure.warnings.some((w) => w.includes('hasta 1 día hábil pedido'))).toBe(true);
+
+    const distributed = optimizePlan(
+      {
+        ...DEFAULT_PLANNER_PROFILE(2027),
+        optimizationMode: 'distributed',
+        legalDays: 40,
+        blackoutMonths: [1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12],
+      },
+      dataset2027,
+    );
+    expect(distributed.kpis.ptoRemainingTotal).toBeGreaterThan(0);
+    expect(distributed.warnings.some((w) => w.includes('Recarga distribuida'))).toBe(true);
+  });
+
+  it('tailors the Feriado Bancario warning to weekend overlap and planned-break inclusion', () => {
+    // 2028-12-31 is a Sunday (rest day for L-V)
+    const bank2028 = optimizePlan(
+      { ...DEFAULT_PLANNER_PROFILE(2028), includeBankHoliday: true },
+      dataset2028,
+    );
+    expect(bank2028.warnings.some((w) => w.includes('día de descanso'))).toBe(true);
+
+    // 2027-12-31 is a Friday outside the default planned breaks
+    const bank2027 = optimizePlan(
+      { ...DEFAULT_PLANNER_PROFILE(2027), includeBankHoliday: true },
+      dataset2027,
+    );
+    expect(bank2027.warnings.some((w) => w.includes('Días libres logrados'))).toBe(true);
+
+    // When Dec 31 is already part of a planned break (e.g. Dec 30 requested), suppress warning
+    const bank2027Included = optimizePlan(
+      {
+        ...DEFAULT_PLANNER_PROFILE(2027),
+        includeBankHoliday: true,
+        legalDays: 1,
+        manualOverrides: { '2027-12-30': 'on' },
+      },
+      dataset2027,
+    );
+    expect(bank2027Included.warnings.some((w) => w.includes('Feriado Bancario'))).toBe(false);
+  });
+});
+
 describe('quick profile chips', () => {
-  it('are order-independent and each starts from the Office baseline', () => {
-    const base = DEFAULT_PLANNER_PROFILE(2027);
+  it('are order-independent, preserve personal settings, and keep remote-us active across overlay modes', () => {
+    const customBase: PlannerProfile = {
+      ...DEFAULT_PLANNER_PROFILE(2027),
+      legalDays: 22,
+      adminDays: 3,
+      region: 'CL-VS',
+      optimizationMode: 'vacaciones-maxxing',
+      lockedDates: [{ date: '2027-04-14', label: 'Viaje', kind: 'personal-pto' }],
+    };
     const ids = ['remote-us', 'shift-7x7', 'bank', 'art70', 'office'] as const;
 
     const states = new Map<string, PlannerProfile>();
     for (const id of ids) {
-      states.set(id, applyQuickProfile(base, id));
+      const applied = applyQuickProfile(customBase, id);
+      expect(applied.legalDays).toBe(22);
+      expect(applied.adminDays).toBe(3);
+      expect(applied.region).toBe('CL-VS');
+      expect(applied.optimizationMode).toBe('vacaciones-maxxing');
+      expect(applied.lockedDates).toEqual(customBase.lockedDates);
+      states.set(id, applied);
     }
 
     // Applying any chip to any prior chip yields the same state as applying it
     // to the baseline.
     for (const first of ids) {
       for (const second of ids) {
-        const chained = applyQuickProfile(applyQuickProfile(base, first), second);
+        const chained = applyQuickProfile(applyQuickProfile(customBase, first), second);
         expect(chained).toEqual(states.get(second));
       }
     }
 
-    // Remoto EE.UU. must observe the client calendar (US holidays are free)
+    // Remoto EE.UU. must observe the client calendar and remain active across overlay modes
     const remote = states.get('remote-us')!;
     expect(remote.remotePack).toBe('us');
     expect(remote.remoteOverlayMode).toBe('observe-client');
     expect(isQuickProfileActive(remote, 'remote-us')).toBe(true);
+    expect(
+      isQuickProfileActive({ ...remote, remoteOverlayMode: 'highlight-overlaps' }, 'remote-us'),
+    ).toBe(true);
     expect(isQuickProfileActive(remote, 'office')).toBe(false);
+
+    // Combining bank holiday and Art. 70 manually highlights neither mutually exclusive chip
+    const combined: PlannerProfile = {
+      ...customBase,
+      includeBankHoliday: true,
+      enforceArt70: true,
+    };
+    expect(isQuickProfileActive(combined, 'bank')).toBe(false);
+    expect(isQuickProfileActive(combined, 'art70')).toBe(false);
   });
 
   it('applying the same chip twice is idempotent', () => {

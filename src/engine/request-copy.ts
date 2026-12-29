@@ -1,9 +1,6 @@
 import type { BreakBlock, IsoDate, PlanResult } from '@/types';
 import { diffDays, formatDateEsCL, parseIsoDate } from './calendar';
-
-function formatNumberEs(value: number): string {
-  return Number.isInteger(value) ? String(value) : String(value).replace('.', ',');
-}
+import { formatNumberEs } from './format';
 
 function formatDiasHabiles(value: number): string {
   return `${formatNumberEs(value)} ${value === 1 ? 'día hábil' : 'días hábiles'}`;

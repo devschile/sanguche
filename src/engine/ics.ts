@@ -1,5 +1,6 @@
 import type { BreakBlock, IsoDate, PlanResult, ResolvedDay } from '@/types';
 import { addDays, formatDateEsCL } from './calendar';
+import { formatMultiplierEs, formatNumberEs } from './format';
 
 export interface GenerateIcsOptions {
   dtStamp?: string;
@@ -54,8 +55,7 @@ function foldIcsLine(line: string): string {
 }
 
 function formatPtoCostEs(cost: number): string {
-  const formatted = Number.isInteger(cost) ? String(cost) : String(cost).replace('.', ',');
-  return `${formatted} ${cost === 1 ? 'día hábil' : 'días hábiles'}`;
+  return `${formatNumberEs(cost)} ${cost === 1 ? 'día hábil' : 'días hábiles'}`;
 }
 
 function formatTypedPtoCostEs(cost: number, singularAdj: string, pluralAdj: string): string {
@@ -80,9 +80,12 @@ function buildEventSummary(block: BreakBlock): string {
 }
 
 function buildEventDescription(block: BreakBlock, year: number): string {
+  const formattedPtoDates = block.ptoDates
+    .map((date) => formatDateEsCL(date, { shortMonth: true }))
+    .join(', ');
   const parts: string[] = [
-    `Descanso total: ${block.totalDays} días corridos (multiplicador ${block.multiplier.toFixed(2)}x).`,
-    `Días a solicitar: ${formatPtoCostEs(block.ptoCost)} (${block.ptoDates.join(', ')}).`,
+    `Descanso total: ${block.totalDays} días corridos (multiplicador ${formatMultiplierEs(block.multiplier, 2)}).`,
+    `Días a solicitar: ${formatPtoCostEs(block.ptoCost)} (${formattedPtoDates}).`,
   ];
 
   if (block.adminPtoCost > 0) {
@@ -143,9 +146,9 @@ function groupDateRanges(dates: readonly IsoDate[]): string[] {
 function appendCompanyOffNote(
   description: string,
   companyOffDates: readonly IsoDate[],
-  lockedCompanyOffDates: readonly IsoDate[] = [],
+  lockedCompanyOffDays: readonly ResolvedDay[] = [],
 ): string {
-  if (companyOffDates.length === 0 && lockedCompanyOffDates.length === 0) {
+  if (companyOffDates.length === 0 && lockedCompanyOffDays.length === 0) {
     return description;
   }
   const notes: string[] = [];
@@ -154,10 +157,13 @@ function appendCompanyOffNote(
       `Días libres de empresa incluidos en este descanso (no se piden): ${groupDateRanges(companyOffDates).join(', ')}.`,
     );
   }
-  if (lockedCompanyOffDates.length > 0) {
+  if (lockedCompanyOffDays.length > 0) {
     notes.push(
-      `Fechas fijas tipo «Libre de empresa»: ${lockedCompanyOffDates
-        .map((date) => formatDateEsCL(date, { includeYear: true }))
+      `Fechas fijas tipo «Libre de empresa»: ${lockedCompanyOffDays
+        .map(
+          (day) =>
+            `${formatDateEsCL(day.date, { includeYear: true })}${day.lockedEntry ? ` (${day.lockedEntry.label})` : ''}`,
+        )
         .join(', ')}.`,
     );
   }
@@ -192,15 +198,13 @@ export function generateIcs(plan: PlanResult, options: GenerateIcsOptions = {}):
       collectCompanyOffDates(plan.days).filter(
         (date) => date >= block.startDate && date <= block.endDate,
       ),
-      plan.days
-        .filter(
-          (day) =>
-            day.category === 'company-off' &&
-            day.lockedEntry?.kind === 'company-off' &&
-            day.date >= block.startDate &&
-            day.date <= block.endDate,
-        )
-        .map((day) => day.date),
+      plan.days.filter(
+        (day) =>
+          day.category === 'company-off' &&
+          day.lockedEntry?.kind === 'company-off' &&
+          day.date >= block.startDate &&
+          day.date <= block.endDate,
+      ),
     );
 
     lines.push('BEGIN:VEVENT');

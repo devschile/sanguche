@@ -549,6 +549,36 @@ describe('vacaciones-maxxing optimization mode', () => {
       decOnly.vacacionesMaxxing.options.every((opt) => opt.startDate.startsWith('2027-12')),
     ).toBe(true);
 
+    // February-only stays strictly inside February (does not spill into Jan 30-31 weekend)
+    const febOnly = optimizePlan(
+      {
+        ...DEFAULT_PLANNER_PROFILE(2027),
+        optimizationMode: 'vacaciones-maxxing',
+        maxxingAllowedMonths: [2],
+      },
+      dataset2027,
+    );
+    expect(febOnly.vacacionesMaxxing.selectedWindow).not.toBeNull();
+    expect(febOnly.vacacionesMaxxing.selectedWindow?.startDate.startsWith('2027-02')).toBe(true);
+    expect(febOnly.vacacionesMaxxing.selectedWindow?.endDate.startsWith('2027-02')).toBe(true);
+
+    // Locked PTO in a disallowed month cannot host a maxxing window outside allowedMonths
+    const lockedOutside = optimizePlan(
+      {
+        ...DEFAULT_PLANNER_PROFILE(2027),
+        optimizationMode: 'vacaciones-maxxing',
+        maxxingAllowedMonths: [9],
+        manualOverrides: { '2027-03-10': 'on' },
+      },
+      dataset2027,
+    );
+    expect(lockedOutside.vacacionesMaxxing.selectedWindow?.startDate.startsWith('2027-09')).toBe(
+      true,
+    );
+    expect(lockedOutside.vacacionesMaxxing.selectedWindow?.endDate.startsWith('2027-09')).toBe(
+      true,
+    );
+
     // A filter that leaves no workable window yields null + warning (no fallback to other months)
     const none = optimizePlan(
       {

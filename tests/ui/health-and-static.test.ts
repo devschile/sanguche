@@ -4,6 +4,8 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { dynamicParams, generateStaticParams } from '@/app/[year]/page';
 import { GET as getHealth } from '@/app/api/health/route';
+import robots from '@/app/robots';
+import sitemap from '@/app/sitemap';
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 
@@ -35,6 +37,16 @@ describe('health endpoint, static routes, and Phase 1 guardrails', () => {
   it('pre-renders 2027 and 2028 statically via generateStaticParams with dynamicParams = false', () => {
     expect(dynamicParams).toBe(false);
     expect(generateStaticParams()).toEqual([{ year: '2027' }, { year: '2028' }]);
+  });
+
+  it('exposes robots.txt and sitemap.xml for home and supported years', () => {
+    expect(robots().sitemap).toBe('https://sanguche.devschile.cl/sitemap.xml');
+    const urls = sitemap().map((entry) => entry.url);
+    expect(urls).toEqual([
+      'https://sanguche.devschile.cl/',
+      'https://sanguche.devschile.cl/2027',
+      'https://sanguche.devschile.cl/2028',
+    ]);
   });
 
   it('excludes all Phase 2 deferred features and dependencies from package.json and src/', () => {

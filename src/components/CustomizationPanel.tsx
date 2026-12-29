@@ -13,6 +13,7 @@ import {
   ChSwitch,
 } from '@devschile/chucao/react';
 import { MONTH_NAMES_ES } from '@/engine';
+import { countActiveAdvancedSettings } from '@/lib/quick-profiles';
 import {
   isValidIsoDate,
   type IsoDate,
@@ -22,6 +23,7 @@ import {
   type PlannerProfile,
   type RemoteOverlayMode,
   type RemotePackId,
+  type ResolvedDay,
   type SchedulePreset,
   type ShiftPreset,
   type VisperaMode,
@@ -31,6 +33,7 @@ import { DaysNumberInput } from './DaysNumberInput';
 export interface CustomizationPanelProps {
   profile: PlannerProfile;
   drawerOpen: boolean;
+  daysByDate?: ReadonlyMap<IsoDate, ResolvedDay>;
   onDrawerOpenChange: (open: boolean) => void;
   onUpdateProfile: (updater: (prev: PlannerProfile) => PlannerProfile) => void;
   onModeChange: (mode: OptimizationMode) => void;
@@ -105,6 +108,8 @@ const ACCORDION_ITEMS = [
   { value: 'rules-locked', title: 'Art. 70, meses bloqueados y fechas fijas' },
 ];
 
+const ACCORDION_ITEM_VALUES = new Set(ACCORDION_ITEMS.map((item) => item.value));
+
 function isOptimizationMode(value: string): value is OptimizationMode {
   return (
     value === 'max-multiplier' ||
@@ -129,6 +134,7 @@ function isRemoteOverlayMode(value: string): value is RemoteOverlayMode {
 export function CustomizationPanel({
   profile,
   drawerOpen,
+  daysByDate,
   onDrawerOpenChange,
   onUpdateProfile,
   onModeChange,
@@ -142,27 +148,48 @@ export function CustomizationPanel({
   const [newLockedLabel, setNewLockedLabel] = useState<string>('');
   const [newLockedKind, setNewLockedKind] = useState<LockedDateEntry['kind']>('company-off');
 
-  const [lockedError, setLockedError] = useState<string | null>(null);
+  const [lockedError, setLockedError] = useState<Record<SectionLayout, string | null>>({
+    drawer: null,
+    accordion: null,
+  });
+  const [lockedNotice, setLockedNotice] = useState<Record<SectionLayout, string | null>>({
+    drawer: null,
+    accordion: null,
+  });
+  const [shiftAnchorError, setShiftAnchorError] = useState<Record<SectionLayout, string | null>>({
+    drawer: null,
+    accordion: null,
+  });
 
   const yearMin = `${profile.year}-01-01`;
   const yearMax = `${profile.year}-12-31`;
 
+  const setLayoutLockedError = (layout: SectionLayout, message: string | null): void => {
+    setLockedError((prev) => ({ ...prev, [layout]: message }));
+  };
+
+  const setLayoutLockedNotice = (layout: SectionLayout, message: string | null): void => {
+    setLockedNotice((prev) => ({ ...prev, [layout]: message }));
+  };
+
   const handleLockedDateInput = (layout: SectionLayout, value: string): void => {
     setLockedDateDraft((prev) => ({ ...prev, [layout]: value }));
-    if (lockedError !== null) {
-      setLockedError(null);
+    if (lockedError[layout] !== null) {
+      setLayoutLockedError(layout, null);
+    }
+    if (lockedNotice[layout] !== null) {
+      setLayoutLockedNotice(layout, null);
     }
   };
 
-  // Keep the accordion section open until the user closes it: previously the
-  // controlled value could be reset when inputs inside it re-rendered, which
-  // made the "Fechas fijas" panel collapse on its own.
   const handleAccordionChange = (next: unknown): void => {
-    if (typeof next === 'string') {
+    if (typeof next === 'string' && ACCORDION_ITEM_VALUES.has(next)) {
       setOpenAccordion(next);
       return;
     }
-    setOpenAccordion((prev) => (prev === undefined ? undefined : prev));
+    if (next === undefined || next === null || next === '') {
+      setOpenAccordion(undefined);
+    }
   };
 
   const handleScheduleKindChange = (kind: string): void => {
@@ -222,30 +249,45 @@ export function CustomizationPanel({
     const trimmedLabel = newLockedLabel.trim();
     const rawDate = lockedDateDraft[layout].trim();
     if (rawDate.length === 0) {
-      setLockedError(`Elige una fecha antes de agregar (entre ${yearMin} y ${yearMax}).`);
+      setLayoutLockedError(
+        layout,
+        `Elige una fecha antes de agregar (entre ${yearMin} y ${yearMax}).`,
+      );
+      setLayoutLockedNotice(layout, null);
       return;
     }
     if (!isValidIsoDate(rawDate)) {
-      setLockedError('La fecha no es válida. Usa el selector de fecha.');
+      setLayoutLockedError(layout, 'La fecha no es válida. Usa el selector de fecha.');
+      setLayoutLockedNotice(layout, null);
       return;
     }
     if (!rawDate.startsWith(`${profile.year}-`)) {
-      setLockedError(`La fecha debe estar dentro de ${profile.year}.`);
+      setLayoutLockedError(layout, `La fecha debe estar dentro de ${profile.year}.`);
+      setLayoutLockedNotice(layout, null);
       return;
     }
     if (trimmedLabel.length === 0 || trimmedLabel.length > 80) {
-      setLockedError('Escribe un motivo breve (entre 1 y 80 caracteres).');
+      setLayoutLockedError(layout, 'Escribe un motivo breve (entre 1 y 80 caracteres).');
+      setLayoutLockedNotice(layout, null);
       return;
     }
     if (profile.lockedDates.length >= 50) {
-      setLockedError('Puedes agregar un máximo de 50 fechas fijas.');
+      setLayoutLockedError(layout, 'Puedes agregar un máximo de 50 fechas fijas.');
+      setLayoutLockedNotice(layout, null);
       return;
     }
     const isoDate = rawDate;
+    const replacedExisting = profile.lockedDates.some((entry) => entry.date === isoDate);
+    const resolvedDay = daysByDate?.get(isoDate);
+    const isAlreadyFree = Boolean(resolvedDay && resolvedDay.isFree && !resolvedDay.isPto);
+
     onUpdateProfile((prev) => {
       const withoutDup = prev.lockedDates.filter((entry) => entry.date !== isoDate);
+      const nextOverrides = { ...prev.manualOverrides };
+      delete nextOverrides[isoDate];
       return {
         ...prev,
+        manualOverrides: nextOverrides,
         lockedDates: [
           ...withoutDup,
           { date: isoDate, label: trimmedLabel, kind: newLockedKind },
@@ -254,7 +296,23 @@ export function CustomizationPanel({
     });
     setLockedDateDraft((prev) => ({ ...prev, [layout]: '' }));
     setNewLockedLabel('');
-    setLockedError(null);
+    setLayoutLockedError(layout, null);
+
+    if (replacedExisting && isAlreadyFree) {
+      setLayoutLockedNotice(
+        layout,
+        'Se reemplazó la fecha fija anterior. Nota: ese día ya es feriado o descanso en tu jornada.',
+      );
+    } else if (replacedExisting) {
+      setLayoutLockedNotice(layout, 'Se reemplazó la fecha fija existente para ese día.');
+    } else if (isAlreadyFree) {
+      setLayoutLockedNotice(
+        layout,
+        'Fecha agregada. Nota: ese día ya es feriado o descanso en tu jornada.',
+      );
+    } else {
+      setLayoutLockedNotice(layout, null);
+    }
   };
 
   const handleRemoveLockedDate = (date: IsoDate): void => {
@@ -460,14 +518,22 @@ export function CustomizationPanel({
                 });
               }}
             />
-            <ChInput
-              label="Inicio del ciclo"
-              type="date"
-              value={profile.schedule.anchorDate}
-              hint={`Referencia del ciclo (${profile.year}-01-01 a ${profile.year}-12-31).`}
-              onChChange={(event) => {
-                const raw = event.detail;
-                if (typeof raw === 'string' && isValidIsoDate(raw)) {
+            <div>
+              <ChInput
+                label="Inicio del ciclo"
+                type="date"
+                value={profile.schedule.anchorDate}
+                hint={`Referencia del ciclo (${profile.year}-01-01 a ${profile.year}-12-31).`}
+                onChChange={(event) => {
+                  const raw = event.detail;
+                  if (typeof raw !== 'string' || !isValidIsoDate(raw)) {
+                    setShiftAnchorError((prev) => ({
+                      ...prev,
+                      [layout]: 'Ingresa una fecha válida en formato AAAA-MM-DD.',
+                    }));
+                    return;
+                  }
+                  setShiftAnchorError((prev) => ({ ...prev, [layout]: null }));
                   onUpdateProfile((prev) => {
                     if (prev.schedule.kind !== 'shift') {
                       return prev;
@@ -480,9 +546,19 @@ export function CustomizationPanel({
                       },
                     };
                   });
-                }
-              }}
-            />
+                }}
+              />
+              {shiftAnchorError[layout] ? (
+                <p
+                  role="alert"
+                  className="mt-1 text-xs font-medium"
+                  style={{ color: 'var(--color-status-warning)' }}
+                  data-testid={`shift-anchor-error-${layout}`}
+                >
+                  {shiftAnchorError[layout]}
+                </p>
+              ) : null}
+            </div>
           </div>
         </div>
       )}
@@ -629,6 +705,7 @@ export function CustomizationPanel({
               <button
                 key={monthNum}
                 type="button"
+                aria-label={monthName}
                 aria-pressed={blocked}
                 onClick={() => handleToggleBlackoutMonth(monthNum)}
                 className="rounded-md border px-2 py-1.5 text-xs font-semibold transition-colors"
@@ -714,13 +791,19 @@ export function CustomizationPanel({
           />
         </div>
 
-        {lockedError ? (
+        {lockedError[layout] ? (
           <p
             role="alert"
             className="text-xs font-medium"
             style={{ color: 'var(--color-status-warning)' }}
           >
-            {lockedError}
+            {lockedError[layout]}
+          </p>
+        ) : null}
+
+        {lockedNotice[layout] ? (
+          <p role="status" className="text-xs font-medium" style={{ color: 'var(--accent)' }}>
+            {lockedNotice[layout]}
           </p>
         ) : null}
 
@@ -765,17 +848,7 @@ export function CustomizationPanel({
     </div>
   );
 
-  const activeAdvancedCount =
-    (profile.schedule.kind === 'shift' || profile.schedule.preset !== 'lv' ? 1 : 0) +
-    (profile.visperas.sep17 !== 'normal' ||
-    profile.visperas.dec24 !== 'normal' ||
-    profile.visperas.dec31 !== 'normal'
-      ? 1
-      : 0) +
-    (profile.remotePack !== 'none' ? 1 : 0) +
-    (profile.enforceArt70 ? 1 : 0) +
-    (profile.blackoutMonths.length > 0 ? 1 : 0) +
-    (profile.lockedDates.length > 0 ? 1 : 0);
+  const activeAdvancedCount = countActiveAdvancedSettings(profile);
 
   return (
     <section aria-labelledby="customization-heading" className="flex flex-col gap-4">
@@ -855,6 +928,9 @@ export function CustomizationPanel({
             items={ACCORDION_ITEMS}
             value={openAccordion}
             onChChange={(event) => {
+              if (event.target !== event.currentTarget) {
+                return;
+              }
               handleAccordionChange(event.detail);
             }}
           >

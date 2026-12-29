@@ -12,10 +12,12 @@ export interface YearCalendarProps {
   showRemoteLegend: boolean;
   plannedBreakDates?: ReadonlySet<IsoDate>;
   highlightedMonth?: number | null;
+  filter?: CalendarFilter;
+  onFilterChange?: (next: CalendarFilter) => void;
   onToggleDay: (day: ResolvedDay) => void;
 }
 
-type CalendarFilter = 'all' | 'breaks' | 'holidays';
+export type CalendarFilter = 'all' | 'breaks' | 'holidays';
 
 const WEEKDAY_HEADERS = [
   { short: 'L', full: 'Lunes' },
@@ -181,9 +183,23 @@ export function YearCalendar({
   showRemoteLegend,
   plannedBreakDates,
   highlightedMonth,
+  filter: controlledFilter,
+  onFilterChange,
   onToggleDay,
 }: YearCalendarProps): ReactNode {
-  const [filter, setFilter] = useState<CalendarFilter>('all');
+  const [internalFilter, setInternalFilter] = useState<CalendarFilter>('all');
+  const filter = controlledFilter ?? internalFilter;
+
+  const setFilter = (next: CalendarFilter): void => {
+    if (onFilterChange) {
+      onFilterChange(next);
+    } else {
+      setInternalFilter(next);
+    }
+  };
+
+  const hasAdminPto = days.some((d) => d.category === 'pto-admin');
+  const hasCompanyOff = days.some((d) => d.category === 'company-off');
 
   const months: ResolvedDay[][] = Array.from({ length: 12 }, () => []);
   for (const day of days) {
@@ -231,7 +247,8 @@ export function YearCalendar({
         d.category === 'holiday-national' ||
         d.category === 'holiday-irrenunciable' ||
         d.category === 'holiday-regional' ||
-        d.category === 'holiday-bank',
+        d.category === 'holiday-bank' ||
+        d.category === 'remote-off',
     );
     const hasPlannedBreak = monthDays.some((d) => plannedBreakDates?.has(d.date) || d.isPto);
     return {
@@ -365,13 +382,48 @@ export function YearCalendar({
             />
             <span>Fin de semana / descanso</span>
           </li>
+          {hasAdminPto ? (
+            <li className="inline-flex items-center gap-1.5">
+              <span
+                aria-hidden="true"
+                className="inline-block h-3 w-3 rounded-sm border"
+                style={{
+                  backgroundColor:
+                    'color-mix(in srgb, var(--accent) 72%, var(--color-status-positive))',
+                  borderColor: 'var(--accent)',
+                }}
+              />
+              <span>Día administrativo</span>
+            </li>
+          ) : null}
+          {hasCompanyOff ? (
+            <li className="inline-flex items-center gap-1.5">
+              <span
+                aria-hidden="true"
+                className="inline-block h-3 w-3 rounded-sm border"
+                style={{
+                  backgroundColor: 'var(--color-status-positive-background)',
+                  borderColor: 'var(--border-hover)',
+                }}
+              />
+              <span>Libre de empresa</span>
+            </li>
+          ) : null}
           {showRemoteLegend ? (
             <li className="inline-flex items-center gap-1.5">
               <span
                 aria-hidden="true"
-                className="inline-block h-2.5 w-2.5 rounded-full"
-                style={{ backgroundColor: 'var(--accent)' }}
-              />
+                className="inline-flex h-3 w-3 items-start justify-end rounded-sm border"
+                style={{
+                  backgroundColor: 'var(--surface-hover)',
+                  borderColor: 'var(--border-hover)',
+                }}
+              >
+                <span
+                  className="h-1.5 w-1.5 rounded-full"
+                  style={{ backgroundColor: 'var(--accent)' }}
+                />
+              </span>
               <span>Feriado remoto</span>
             </li>
           ) : null}
@@ -498,8 +550,9 @@ export function YearCalendar({
                           {hDay.day}
                         </span>
                         <span className="truncate">
-                          {hDay.holiday?.name}
-                          {hDay.holiday?.irrenunciable ? ' (Irren.)' : ''}
+                          {hDay.category === 'remote-off'
+                            ? `${hDay.remoteHoliday?.name ?? ''} (Remoto)`
+                            : `${hDay.holiday?.name ?? ''}${hDay.holiday?.irrenunciable ? ' (Irren.)' : ''}`}
                         </span>
                       </li>
                     ))}
