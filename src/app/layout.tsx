@@ -60,8 +60,6 @@ export const viewport: Viewport = {
   themeColor: '#f6f3fa',
 };
 
-const THEME_INIT_SCRIPT = `(function(){try{var t=localStorage.getItem('sanguche:theme');if(t==='dark'){document.documentElement.removeAttribute('data-theme');}else{document.documentElement.setAttribute('data-theme','light');}}catch(e){}})();`;
-
 export default function RootLayout({ children }: { children: ReactNode }): ReactNode {
   return (
     <html
@@ -71,7 +69,7 @@ export default function RootLayout({ children }: { children: ReactNode }): React
       className={`${firaSans.variable} ${inconsolata.variable}`}
     >
       <head>
-        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+        <script src="/theme-init.js" />
       </head>
       <body>{children}</body>
     </html>

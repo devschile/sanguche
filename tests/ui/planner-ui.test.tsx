@@ -1182,9 +1182,10 @@ describe('PlannerApp Spanish (es-CL) UI integration', () => {
       expect(localStorage.getItem(getStorageKey(2027))).toContain('"legalDays":22');
     });
 
-    const resetBtn = Array.from(
-      screen.getByTestId('export-bar').querySelectorAll('ch-button'),
-    ).find((b) => b.textContent?.includes('Restablecer'))!;
+    const exportBar = screen.getByTestId('export-bar');
+    const resetBtn = Array.from(exportBar.querySelectorAll('ch-button')).find((b) =>
+      b.textContent?.includes('Restablecer'),
+    )!;
     dispatchChEvent(resetBtn, 'chClick', new MouseEvent('click'));
 
     await waitFor(() => {
@@ -1237,9 +1238,8 @@ describe('PlannerApp Spanish (es-CL) UI integration', () => {
       'highlight-overlaps',
     );
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: 'Remoto EE.UU.' }).getAttribute('aria-pressed')).toBe(
-        'true',
-      );
+      const remoteChip = screen.getByRole('button', { name: 'Remoto EE.UU.' });
+      expect(remoteChip.getAttribute('aria-pressed')).toBe('true');
     });
 
     // Apply Vacaciones maxxing and verify duplicate featured card is hidden
@@ -1275,9 +1275,10 @@ describe('PlannerApp Spanish (es-CL) UI integration', () => {
     });
 
     // Reset externally changes value from 40 -> 15 and must clear stale alert
-    const resetBtn = Array.from(
-      screen.getByTestId('export-bar').querySelectorAll('ch-button'),
-    ).find((b) => b.textContent?.includes('Restablecer'))!;
+    const exportBar = screen.getByTestId('export-bar');
+    const resetBtn = Array.from(exportBar.querySelectorAll('ch-button')).find((b) =>
+      b.textContent?.includes('Restablecer'),
+    )!;
     dispatchChEvent(resetBtn, 'chClick', new MouseEvent('click'));
 
     await waitFor(() => {

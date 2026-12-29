@@ -168,9 +168,12 @@ export function HeroKpiBar({
   const showBadges = kpis.overBudget || profile.enforceArt70;
 
   const usedLabel = `${formatNumberEs(kpis.ptoUsedTotal)} ${kpis.ptoUsedTotal === 1 ? 'día' : 'días'}`;
+  const maxxingUsedLabel = maxxingSelectedWindow
+    ? `${formatNumberEs(maxxingSelectedWindow.ptoCost)} ${maxxingSelectedWindow.ptoCost === 1 ? 'día' : 'días'}`
+    : usedLabel;
   const headlineText =
     isMaxxingActive && maxxingSelectedWindow
-      ? `Convierte ${formatNumberEs(maxxingSelectedWindow.ptoCost)} ${maxxingSelectedWindow.ptoCost === 1 ? 'día' : 'días'} en ${maxxingSelectedWindow.totalDaysOff} días libres seguidos en ${year}`
+      ? `Convierte ${maxxingUsedLabel} en ${maxxingSelectedWindow.totalDaysOff} días libres seguidos en ${year}`
       : kpis.ptoUsedTotal > 0
         ? isMaxxingActive
           ? `Convierte ${usedLabel} en ${kpis.longestBreakDays} días libres seguidos en ${year}`

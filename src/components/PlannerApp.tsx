@@ -184,11 +184,15 @@ export function PlannerApp({ year }: PlannerAppProps): ReactNode {
       const decoded = decodePlanFromHash(hash, year);
       if (decoded.ok) {
         const stored = loadStoredProfile(year);
-        const existing = source === 'mount' ? stored : (stored ?? profileRef.current);
+        let existing: PlannerProfile | null = stored;
+        if (source === 'hashchange' && existing === null) {
+          existing = profileRef.current;
+        }
         const shouldConfirm =
           source === 'mount'
             ? Boolean(stored && !sameProfile(stored, decoded.profile))
-            : !sameProfile(existing, decoded.profile) &&
+            : existing !== null &&
+              !sameProfile(existing, decoded.profile) &&
               !sameProfile(existing, DEFAULT_PLANNER_PROFILE(year));
         if (shouldConfirm) {
           if (source === 'mount' && stored) {
