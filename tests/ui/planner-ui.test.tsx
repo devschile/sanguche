@@ -139,6 +139,17 @@ function dispatchChEvent<T>(element: Element, eventName: string, detail: T): voi
   });
 }
 
+function openCustomization(container: HTMLElement): void {
+  const toggle = container.querySelector(
+    'button[data-testid="customization-toggle"]',
+  ) as HTMLButtonElement | null;
+  if (toggle && toggle.getAttribute('aria-expanded') !== 'true') {
+    act(() => {
+      fireEvent.click(toggle);
+    });
+  }
+}
+
 describe('PlannerApp Spanish (es-CL) UI integration', () => {
   const writeTextMock = vi.fn<(text: string) => Promise<void>>();
   const createObjectUrlMock = vi.fn<(obj: Blob | MediaSource) => string>();
@@ -212,7 +223,8 @@ describe('PlannerApp Spanish (es-CL) UI integration', () => {
   });
 
   it('switches optimization modes (Solo sánguches puros & Recarga distribuida) and updates KPIs', async () => {
-    render(<PlannerApp year={2027} />);
+    const { container } = render(<PlannerApp year={2027} />);
+    openCustomization(container);
 
     const modeSelect = screen.getByTestId('select-mode') as ChSelectPropsElement;
     expect(modeSelect.value).toBe('max-multiplier');
@@ -238,6 +250,7 @@ describe('PlannerApp Spanish (es-CL) UI integration', () => {
 
   it('activates regional holiday (CL-AP Jun 7) and Feriado Bancario (Dec 31) toggles on calendar', async () => {
     const { container } = render(<PlannerApp year={2027} />);
+    openCustomization(container);
 
     const jun7Button = container.querySelector('button[data-date="2027-06-07"]');
     const dec31Button = container.querySelector('button[data-date="2027-12-31"]');
@@ -559,7 +572,8 @@ describe('PlannerApp Spanish (es-CL) UI integration', () => {
   });
 
   it('applies each quick preset from the Office baseline so chained clicks are order-independent', async () => {
-    render(<PlannerApp year={2027} />);
+    const { container } = render(<PlannerApp year={2027} />);
+    openCustomization(container);
 
     const remoteBtn = screen.getByRole('button', { name: 'Remoto EE.UU.' });
     const shiftBtn = screen.getByRole('button', { name: 'Turnos 7×7' });
@@ -693,7 +707,16 @@ describe('PlannerApp Spanish (es-CL) UI integration', () => {
   });
 
   it('renders readable single-column grids inside ChDrawer, spacious accordion grids, and balanced 2-row hero controls', async () => {
-    render(<PlannerApp year={2027} />);
+    const { container } = render(<PlannerApp year={2027} />);
+
+    // Advanced device controls are collapsed by default, and the drawer remains mounted.
+    const customizationToggle = screen.getByTestId('customization-toggle');
+    expect(customizationToggle.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByTestId('customization-simple-controls')).toBeNull();
+    expect(screen.queryByTestId('switch-bank-holiday')).toBeNull();
+    openCustomization(container);
+    expect(customizationToggle.getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByTestId('customization-simple-controls')).toBeTruthy();
 
     // Drawer sections must use strictly single-column grids (no sm:grid-cols-2 / sm:grid-cols-3)
     const drawerVisperas = screen.getByTestId('visperas-grid-drawer');
@@ -741,7 +764,8 @@ describe('PlannerApp Spanish (es-CL) UI integration', () => {
   });
 
   it('activates Vacaciones maxxing via hero chip, supports fewer days, sweet spots, alternate period selection, and exports', async () => {
-    render(<PlannerApp year={2027} />);
+    const { container } = render(<PlannerApp year={2027} />);
+    openCustomization(container);
 
     const maxxingChip = screen.getByTestId('chip-vacaciones-maxxing');
     expect(maxxingChip.getAttribute('aria-pressed')).toBe('false');
@@ -905,7 +929,8 @@ describe('PlannerApp Spanish (es-CL) UI integration', () => {
   });
 
   it('clamps and explains out-of-range days inputs instead of silently accepting them', async () => {
-    render(<PlannerApp year={2027} />);
+    const { container } = render(<PlannerApp year={2027} />);
+    openCustomization(container);
 
     const legalInput = screen.getByTestId('input-legal-days') as HTMLInputElement;
     const adminInput = screen.getByTestId('input-admin-days') as HTMLInputElement;
@@ -1085,7 +1110,8 @@ describe('PlannerApp Spanish (es-CL) UI integration', () => {
   });
 
   it('warns when the .ics would be empty', async () => {
-    render(<PlannerApp year={2027} />);
+    const { container } = render(<PlannerApp year={2027} />);
+    openCustomization(container);
 
     const exportBar = screen.getByTestId('export-bar');
     const icsBtn = Array.from(exportBar.querySelectorAll('ch-button')).find((b) =>
@@ -1111,7 +1137,8 @@ describe('PlannerApp Spanish (es-CL) UI integration', () => {
   });
 
   it('renders calm collapsible PlanNotices instead of ChAlert and toggles detail visibility', async () => {
-    render(<PlannerApp year={2027} />);
+    const { container } = render(<PlannerApp year={2027} />);
+    openCustomization(container);
 
     const modeSelect = screen.getByTestId('select-mode') as ChSelectPropsElement;
     dispatchChEvent(modeSelect, 'chChange', 'pure-sandwiches');
@@ -1151,6 +1178,7 @@ describe('PlannerApp Spanish (es-CL) UI integration', () => {
 
   it('keeps ChAccordion open on bubbled child chChange, closes on own undefined, and scopes locked errors', async () => {
     const { container } = render(<PlannerApp year={2027} />);
+    openCustomization(container);
     const accordion = container.querySelector('ch-accordion') as HTMLElement & { value?: string };
     expect(accordion).toBeTruthy();
 

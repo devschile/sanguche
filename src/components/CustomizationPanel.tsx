@@ -140,6 +140,7 @@ export function CustomizationPanel({
   onModeChange,
 }: CustomizationPanelProps): ReactNode {
   const [openAccordion, setOpenAccordion] = useState<string | undefined>(undefined);
+  const [simpleOpen, setSimpleOpen] = useState(false);
 
   const [lockedDateDraft, setLockedDateDraft] = useState<Record<SectionLayout, string>>({
     drawer: '',
@@ -852,9 +853,12 @@ export function CustomizationPanel({
 
   return (
     <section aria-labelledby="customization-heading" className="flex flex-col gap-4">
-      <div className="ch-panel flex flex-col gap-5 p-4 sm:p-5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
+      <div
+        className="ch-panel flex flex-col gap-4 overflow-hidden p-0"
+        data-testid="customization-panel"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3 p-4 sm:p-5">
+          <div className="min-w-0">
             <h2 id="customization-heading" className="text-lg font-bold sm:text-xl">
               Ajustes finos y reglas avanzadas
             </h2>
@@ -870,13 +874,48 @@ export function CustomizationPanel({
                 {activeAdvancedCount === 1 ? 'ajuste avanzado' : 'ajustes avanzados'}
               </ChBadge>
             ) : null}
+            <button
+              type="button"
+              data-testid="customization-toggle"
+              aria-expanded={simpleOpen}
+              aria-controls="customization-simple-controls"
+              onClick={() => setSimpleOpen((prev) => !prev)}
+              className="inline-flex items-center gap-1 rounded-md border px-3 py-1.5 text-xs font-semibold transition-colors"
+              style={{
+                backgroundColor: 'var(--surface)',
+                borderColor: 'var(--border)',
+                color: 'var(--text)',
+              }}
+            >
+              <span>{simpleOpen ? 'Ocultar ajustes' : 'Abrir ajustes'}</span>
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 24 24"
+                width="14"
+                height="14"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                style={{
+                  transform: simpleOpen ? 'rotate(180deg)' : 'rotate(0deg)',
+                  transition: 'transform var(--duration-fast) var(--easing-default)',
+                }}
+              >
+                <path d="m6 9 6 6 6-6" />
+              </svg>
+            </button>
             <ChButton variant="secondary" size="sm" onChClick={() => onDrawerOpenChange(true)}>
               Opciones avanzadas
             </ChButton>
           </div>
         </div>
 
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-[minmax(0,1.6fr)_minmax(0,0.8fr)]">
+        <div
+          className="grid grid-cols-1 gap-4 border-t px-4 pb-4 pt-4 sm:px-5 sm:pb-5 md:grid-cols-[minmax(0,1.6fr)_minmax(0,0.8fr)]"
+          style={{ borderColor: 'var(--border)' }}
+        >
           <ChSelect
             label="Modo de optimización"
             name="optimization-mode"
@@ -907,38 +946,49 @@ export function CustomizationPanel({
           />
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-          <ChSwitch
-            label="Incluir Feriado Bancario (31 de diciembre)"
-            name="include-bank-holiday"
-            data-testid="switch-bank-holiday"
-            checked={profile.includeBankHoliday}
-            hint="Aplica a trabajadores del sector bancario (Ley General de Bancos Art. 38)."
-            onChChange={(event) => {
-              onUpdateProfile((prev) => ({
-                ...prev,
-                includeBankHoliday: Boolean(event.detail),
-              }));
-            }}
-          />
-        </div>
-
-        <div className="hidden sm:block">
-          <ChAccordion
-            items={ACCORDION_ITEMS}
-            value={openAccordion}
-            onChChange={(event) => {
-              if (event.target !== event.currentTarget) {
-                return;
-              }
-              handleAccordionChange(event.detail);
-            }}
+        {simpleOpen ? (
+          <div
+            id="customization-simple-controls"
+            data-testid="customization-simple-controls"
+            className="flex flex-col gap-4 border-t px-4 pb-4 pt-4 sm:px-5 sm:pb-5"
+            style={{ borderColor: 'var(--border)' }}
           >
-            <div slot="panel-schedule">{renderScheduleSection('accordion')}</div>
-            <div slot="panel-visperas-remote">{renderVisperasAndRemoteSection('accordion')}</div>
-            <div slot="panel-rules-locked">{renderRulesAndLockedSection('accordion')}</div>
-          </ChAccordion>
-        </div>
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+              <ChSwitch
+                label="Incluir Feriado Bancario (31 de diciembre)"
+                name="include-bank-holiday"
+                data-testid="switch-bank-holiday"
+                checked={profile.includeBankHoliday}
+                hint="Aplica a trabajadores del sector bancario (Ley General de Bancos Art. 38)."
+                onChChange={(event) => {
+                  onUpdateProfile((prev) => ({
+                    ...prev,
+                    includeBankHoliday: Boolean(event.detail),
+                  }));
+                }}
+              />
+            </div>
+
+            <div className="hidden sm:block">
+              <ChAccordion
+                items={ACCORDION_ITEMS}
+                value={openAccordion}
+                onChChange={(event) => {
+                  if (event.target !== event.currentTarget) {
+                    return;
+                  }
+                  handleAccordionChange(event.detail);
+                }}
+              >
+                <div slot="panel-schedule">{renderScheduleSection('accordion')}</div>
+                <div slot="panel-visperas-remote">
+                  {renderVisperasAndRemoteSection('accordion')}
+                </div>
+                <div slot="panel-rules-locked">{renderRulesAndLockedSection('accordion')}</div>
+              </ChAccordion>
+            </div>
+          </div>
+        ) : null}
       </div>
 
       <ChDrawer
