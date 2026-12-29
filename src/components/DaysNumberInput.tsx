@@ -56,17 +56,27 @@ export function DaysNumberInput({
   const inputId = id ?? `${name}-${generatedId}`;
   const hintId = hint ? `${inputId}-hint` : undefined;
 
-  // Draft holds whatever the user is typing. It is committed on blur/Enter, so
-  // the field can be empty or out of range while focused without the value
-  // snapping under the cursor; on commit the clamped value is written back.
+  // Draft holds whatever the user is typing. Invalid/out-of-range drafts are
+  // committed on blur/Enter so the field never fights the cursor, while valid
+  // in-range integers propagate immediately for live KPI feedback.
   const [draft, setDraft] = useState<string>(() => String(value));
   const [prevValue, setPrevValue] = useState<number>(value);
   const [message, setMessage] = useState<string | null>(null);
+  const [selfCommittedValue, setSelfCommittedValue] = useState<number | null>(null);
 
   if (prevValue !== value) {
     setPrevValue(value);
     setDraft(String(value));
+    if (selfCommittedValue === value) {
+      setSelfCommittedValue(null);
+    } else {
+      setMessage(null);
+      setSelfCommittedValue(null);
+    }
   }
+
+  const messageId = message ? `${inputId}-message` : undefined;
+  const describedBy = [hintId, messageId].filter(Boolean).join(' ') || undefined;
 
   const maxMessageText =
     maxMessage ?? `El máximo es ${max} ${max === 1 ? 'día' : 'días'}. Se ajustó a ${max}.`;
@@ -86,6 +96,7 @@ export function DaysNumberInput({
       setDraft(String(max));
       setMessage(maxMessageText);
       if (max !== value) {
+        setSelfCommittedValue(max);
         onValueChange(max);
       }
       return;
@@ -94,6 +105,7 @@ export function DaysNumberInput({
       setDraft(String(min));
       setMessage(minMessageText);
       if (min !== value) {
+        setSelfCommittedValue(min);
         onValueChange(min);
       }
       return;
@@ -160,6 +172,7 @@ export function DaysNumberInput({
     event.preventDefault();
     const pasted = event.clipboardData.getData('text').trim();
     if (!/^\d+$/u.test(pasted)) {
+      setMessage(invalidText);
       return;
     }
     const inputEl = event.currentTarget;
@@ -168,10 +181,27 @@ export function DaysNumberInput({
     const candidate = `${draft.slice(0, start)}${pasted}${draft.slice(end)}`;
     const parsed = parseIntStrict(candidate);
     if (parsed === null) {
+      setMessage(invalidText);
+      return;
+    }
+    if (parsed < min) {
+      setMessage(minMessageText);
+      return;
+    }
+    if (parsed > max) {
+      setDraft(String(max));
+      setMessage(maxMessageText);
+      if (max !== value) {
+        setSelfCommittedValue(max);
+        onValueChange(max);
+      }
       return;
     }
     setDraft(String(parsed));
     setMessage(null);
+    if (parsed !== value) {
+      onValueChange(parsed);
+    }
   };
 
   const handleDrop = (event: DragEvent<HTMLInputElement>): void => {
@@ -180,10 +210,14 @@ export function DaysNumberInput({
 
   const handleChange = (event: ChangeEvent<HTMLInputElement>): void => {
     const raw = event.target.value;
-    // Any text is accepted as a draft while typing (including empty, negatives
-    // and decimals) so the field never fights the user; validation and clamping
-    // happen at the commit point on blur/Enter, where the error is explained.
     setDraft(raw);
+    const parsed = parseIntStrict(raw);
+    if (parsed !== null && parsed >= min && parsed <= max) {
+      setMessage(null);
+      if (parsed !== value) {
+        onValueChange(parsed);
+      }
+    }
   };
 
   const handleBlur = (): void => {
@@ -208,7 +242,7 @@ export function DaysNumberInput({
         autoComplete="off"
         spellCheck={false}
         disabled={disabled}
-        aria-describedby={hintId}
+        aria-describedby={describedBy}
         aria-invalid={message ? 'true' : undefined}
         data-testid={testId}
         className="ch-field-input"
@@ -232,6 +266,7 @@ export function DaysNumberInput({
       ) : null}
       {message ? (
         <p
+          id={messageId}
           role="alert"
           className="ch-field-hint"
           style={{ color: 'var(--color-status-warning)' }}

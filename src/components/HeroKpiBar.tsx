@@ -7,6 +7,7 @@ import {
   CHILE_REGIONS,
   type ChileRegionCode,
   type IsoDate,
+  type MaxxingWindowOption,
   type OptimizationMode,
   type PlanKpis,
   type PlannerProfile,
@@ -22,6 +23,7 @@ export interface HeroKpiBarProps {
   profile: PlannerProfile;
   activeAdvancedCount: number;
   kpis: PlanKpis;
+  maxxingSelectedWindow?: MaxxingWindowOption | null;
   onUpdateProfile: (updater: (prev: PlannerProfile) => PlannerProfile) => void;
   onModeChange: (mode: OptimizationMode) => void;
   onOpenAdvanced: () => void;
@@ -134,6 +136,7 @@ export function HeroKpiBar({
   profile,
   activeAdvancedCount,
   kpis,
+  maxxingSelectedWindow,
   onUpdateProfile,
   onModeChange,
   onOpenAdvanced,
@@ -165,12 +168,17 @@ export function HeroKpiBar({
   const showBadges = kpis.overBudget || profile.enforceArt70;
 
   const usedLabel = `${formatNumberEs(kpis.ptoUsedTotal)} ${kpis.ptoUsedTotal === 1 ? 'día' : 'días'}`;
+  const maxxingUsedLabel = maxxingSelectedWindow
+    ? `${formatNumberEs(maxxingSelectedWindow.ptoCost)} ${maxxingSelectedWindow.ptoCost === 1 ? 'día' : 'días'}`
+    : usedLabel;
   const headlineText =
-    kpis.ptoUsedTotal > 0
-      ? isMaxxingActive
-        ? `Convierte ${usedLabel} en ${kpis.longestBreakDays} días libres seguidos en ${year}`
-        : `Convierte ${usedLabel} en ${kpis.totalFreeDaysAchieved} días libres en ${year}`
-      : `Optimiza tus feriados y vacaciones en Chile ${year}`;
+    isMaxxingActive && maxxingSelectedWindow
+      ? `Convierte ${maxxingUsedLabel} en ${maxxingSelectedWindow.totalDaysOff} días libres seguidos en ${year}`
+      : kpis.ptoUsedTotal > 0
+        ? isMaxxingActive
+          ? `Convierte ${usedLabel} en ${kpis.longestBreakDays} días libres seguidos en ${year}`
+          : `Convierte ${usedLabel} en ${kpis.totalFreeDaysAchieved} días libres en ${year}`
+        : `Optimiza tus feriados y vacaciones en Chile ${year}`;
 
   return (
     <section

@@ -1126,22 +1126,42 @@ export function optimizePlan(
   const kpis = computePlanKpis(days, breaks, profile, overBudget);
   const topSandwiches = computeTopSandwiches(baseDays, appliedPtoDates);
 
-  const unspentBudget =
+  const unspentPureBudget =
     profile.optimizationMode === 'pure-sandwiches' && !overBudget && kpis.ptoRemainingTotal > 0;
-  if (unspentBudget) {
+  if (unspentPureBudget) {
     warnings.push(
-      `El modo «Solo sánguches puros» solo usa bloques de 1 a 2 días pedidos; ${formatNumberEs(kpis.ptoRemainingTotal)} de tus ${formatNumberEs(profile.legalDays + profile.adminDays)} días quedan sin usar. Cambia a «Máximo multiplicador» o «Recarga distribuida» para aprovecharlos.`,
+      `El modo «Solo sánguches puros» solo usa bloques de hasta 1 día hábil pedido; ${formatNumberEs(kpis.ptoRemainingTotal)} de tus ${formatNumberEs(profile.legalDays + profile.adminDays)} días quedan sin usar. Cambia a «Máximo multiplicador» o «Recarga distribuida» para aprovecharlos.`,
+    );
+  }
+
+  const unspentDistributedBudget =
+    profile.optimizationMode === 'distributed' &&
+    !overBudget &&
+    hasAnyWorkdays &&
+    kpis.ptoRemainingTotal > 0;
+  if (unspentDistributedBudget) {
+    warnings.push(
+      `El modo «Recarga distribuida» prioriza escapadas de hasta 3 días hábiles; ${formatNumberEs(kpis.ptoRemainingTotal)} de tus ${formatNumberEs(profile.legalDays + profile.adminDays)} días quedan sin usar. Cambia a «Máximo multiplicador» o «Vacaciones maxxing» para usarlos todos.`,
     );
   }
 
   if (profile.includeBankHoliday) {
-    const bankHolidayIsFree = days.some(
+    const dec31 = days.find(
       (day) => day.category === 'holiday-bank' && day.month === 12 && day.day === 31,
     );
-    if (bankHolidayIsFree) {
-      warnings.push(
-        'El Feriado Bancario del 31 de diciembre se marca como feriado y forma un fin de semana largo sin pedir días, pero no suma a «Días libres logrados» porque esa métrica solo cuenta descansos con días pedidos. Sí cuentan para tus «días libres en el año».',
+    if (dec31) {
+      const dec31InPlannedBreak = plannedBreaks.some(
+        (block) => dec31.date >= block.startDate && dec31.date <= block.endDate,
       );
+      if (!dec31.isWorkdayBase) {
+        warnings.push(
+          `En ${profile.year}, el Feriado Bancario del 31 de diciembre cae en un día de descanso de tu jornada, por lo que no suma días libres adicionales.`,
+        );
+      } else if (!dec31InPlannedBreak) {
+        warnings.push(
+          'El Feriado Bancario del 31 de diciembre se marca como feriado sin pedir días; suma a tus «días libres en el año», pero no a «Días libres logrados» porque esa métrica solo cuenta descansos con días pedidos.',
+        );
+      }
     }
   }
 

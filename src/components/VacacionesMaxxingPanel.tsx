@@ -8,7 +8,13 @@ import {
   ChEmptyState,
   ChSegmentedControl,
 } from '@devschile/chucao/react';
-import { formatDateEsCL, formatMultiplierEs, MONTH_NAMES_ES, parseIsoDate } from '@/engine';
+import {
+  formatDateEsCL,
+  formatMultiplierEs,
+  formatNumberEs,
+  MONTH_NAMES_ES,
+  parseIsoDate,
+} from '@/engine';
 import type {
   IsoDate,
   PlannerProfile,
@@ -26,10 +32,6 @@ export interface VacacionesMaxxingPanelProps {
   daysByDate: ReadonlyMap<IsoDate, ResolvedDay>;
   onUpdateProfile: (updater: (prev: PlannerProfile) => PlannerProfile) => void;
   onJumpToMonth?: (month: number) => void;
-}
-
-function formatNumberEs(value: number): string {
-  return Number.isInteger(value) ? String(value) : String(value).replace('.', ',');
 }
 
 function formatDaysShortEs(value: number): string {
@@ -239,25 +241,38 @@ export function VacacionesMaxxingPanel({
             {MONTH_NAMES_ES.map((monthName, idx) => {
               const monthNum = idx + 1;
               const allowed = profile.maxxingAllowedMonths.includes(monthNum);
+              const isBlackout = profile.blackoutMonths.includes(monthNum);
               return (
                 <button
                   key={monthNum}
                   type="button"
+                  aria-label={isBlackout ? `${monthName} (mes bloqueado)` : monthName}
                   aria-pressed={allowed}
+                  title={isBlackout ? 'Mes bloqueado en ajustes avanzados' : monthName}
                   data-testid={`maxxing-month-${monthNum}`}
                   onClick={() => toggleAllowedMonth(monthNum)}
                   className="rounded-md border px-2 py-1.5 text-xs font-semibold transition-colors"
                   style={
                     allowed
                       ? {
-                          backgroundColor: 'var(--color-status-positive-background)',
-                          borderColor: 'var(--color-status-positive)',
-                          color: 'var(--color-status-positive)',
+                          backgroundColor: isBlackout
+                            ? 'var(--color-status-warning-background)'
+                            : 'var(--color-status-positive-background)',
+                          borderColor: isBlackout
+                            ? 'var(--color-status-warning)'
+                            : 'var(--color-status-positive)',
+                          borderStyle: isBlackout ? 'dashed' : 'solid',
+                          color: isBlackout
+                            ? 'var(--color-status-warning)'
+                            : 'var(--color-status-positive)',
                         }
                       : {
                           backgroundColor: 'var(--surface)',
-                          borderColor: 'var(--border)',
+                          borderColor: isBlackout ? 'var(--color-status-warning)' : 'var(--border)',
+                          borderStyle: isBlackout ? 'dashed' : 'solid',
                           color: 'var(--text-muted)',
+                          opacity: isBlackout ? 0.65 : undefined,
+                          textDecoration: isBlackout ? 'line-through' : undefined,
                         }
                   }
                 >
@@ -277,15 +292,35 @@ export function VacacionesMaxxingPanel({
       </div>
 
       {selected === null ? (
-        <ChEmptyState
-          title="No hay una racha continua disponible"
-          description={
-            summary.fullBudgetDays === 0
-              ? 'Ingresa al menos 1 día de vacaciones legales o administrativos para calcular tu mejor racha.'
-              : 'Revisa tus meses bloqueados o días excluidos manualmente para liberar días hábiles.'
-          }
-          size="sm"
-        />
+        <div className="flex flex-col items-center gap-3">
+          <ChEmptyState
+            title="No hay una racha continua disponible"
+            description={
+              summary.fullBudgetDays === 0
+                ? 'Ingresa al menos 1 día de vacaciones legales o administrativos para calcular tu mejor racha.'
+                : profile.maxxingAllowedMonths.length > 0
+                  ? 'Ninguna racha cabe en los meses seleccionados. Amplía los meses permitidos, revisa tus meses bloqueados o quita el filtro.'
+                  : 'Revisa tus meses bloqueados o días excluidos manualmente para liberar días hábiles.'
+            }
+            size="sm"
+          />
+          {profile.maxxingAllowedMonths.length > 0 ? (
+            <ChButton
+              variant="secondary"
+              size="sm"
+              data-testid="maxxing-empty-clear-months"
+              onChClick={() =>
+                onUpdateProfile((prev) => ({
+                  ...prev,
+                  maxxingAllowedMonths: [],
+                  maxxingWindowStart: null,
+                }))
+              }
+            >
+              Quitar filtro de meses
+            </ChButton>
+          ) : null}
+        </div>
       ) : (
         <div className="ch-featured-panel p-5 sm:p-6" data-testid="maxxing-featured-card">
           <div className="flex flex-col gap-4 pl-2">

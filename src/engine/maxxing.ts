@@ -113,6 +113,8 @@ function precomputeCalendar(
       holidayId[i] = id;
     }
 
+    const outsideAllowed = hasMonthFilter && !allowedMonths.has(day.month);
+
     if (!day.isFree) {
       hasAnyWorkdays = true;
       isWorkday[i] = 1;
@@ -120,13 +122,16 @@ function precomputeCalendar(
       dayPtoUnits[i] = units;
       if (isLocked) {
         lockedUnits += units;
-      } else if (day.isLockedOff || day.isBlackout) {
-        isBarrier[i] = 1;
-      } else if (hasMonthFilter && !allowedMonths.has(day.month)) {
+        if (outsideAllowed) {
+          isBarrier[i] = 1;
+        }
+      } else if (day.isLockedOff || day.isBlackout || outsideAllowed) {
         isBarrier[i] = 1;
       } else {
         incCost[i] = units;
       }
+    } else if (outsideAllowed) {
+      isBarrier[i] = 1;
     }
   }
 

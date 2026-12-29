@@ -1103,4 +1103,257 @@ describe('PlannerApp Spanish (es-CL) UI integration', () => {
       expect(screen.getByTestId('toast-region').textContent).toContain('vacío');
     });
   });
+
+  it('renders calm collapsible PlanNotices instead of ChAlert and toggles detail visibility', async () => {
+    render(<PlannerApp year={2027} />);
+
+    const modeSelect = screen.getByTestId('select-mode') as ChSelectPropsElement;
+    dispatchChEvent(modeSelect, 'chChange', 'pure-sandwiches');
+
+    await waitFor(() => {
+      expect(screen.getByTestId('plan-warnings')).toBeInTheDocument();
+    });
+
+    const warningsBox = screen.getByTestId('plan-warnings');
+    expect(warningsBox.querySelector('ch-alert')).toBeNull();
+    expect(warningsBox.textContent).toContain('hasta 1 día hábil pedido');
+
+    const toggleBtn = screen.getByTestId('plan-warnings-toggle');
+    expect(toggleBtn.getAttribute('aria-expanded')).toBe('true');
+
+    fireEvent.click(toggleBtn);
+    await waitFor(() => {
+      expect(toggleBtn.getAttribute('aria-expanded')).toBe('false');
+      expect(warningsBox.textContent).not.toContain('hasta 1 día hábil pedido');
+      expect(toggleBtn.textContent).toContain('Ver detalle');
+    });
+
+    fireEvent.click(toggleBtn);
+    await waitFor(() => {
+      expect(toggleBtn.getAttribute('aria-expanded')).toBe('true');
+      expect(warningsBox.textContent).toContain('hasta 1 día hábil pedido');
+    });
+  });
+
+  it('keeps ChAccordion open on bubbled child chChange, closes on own undefined, and scopes locked errors', async () => {
+    const { container } = render(<PlannerApp year={2027} />);
+    const accordion = container.querySelector('ch-accordion') as HTMLElement & { value?: string };
+    expect(accordion).toBeTruthy();
+
+    // Open rules-locked directly on ChAccordion
+    dispatchChEvent(accordion, 'chChange', 'rules-locked');
+    await waitFor(() => {
+      expect(accordion.value).toBe('rules-locked');
+    });
+
+    // Child chChange bubbling up must NOT collapse or switch the accordion
+    const accordionLockedGrid = container.querySelector(
+      '[data-testid="locked-date-grid-accordion"]',
+    )!;
+    const motivoInput = accordionLockedGrid.querySelectorAll('ch-input')[1] as HTMLElement;
+    dispatchChEvent(motivoInput, 'chChange', 'Cumpleaños');
+    await waitFor(() => {
+      expect(accordion.value).toBe('rules-locked');
+    });
+
+    // Trigger validation error in drawer only: must render exactly one role="alert"
+    const drawerLockedGrid = container.querySelector('[data-testid="locked-date-grid-drawer"]')!;
+    const addBtn = drawerLockedGrid.parentElement!.querySelector('ch-button') as HTMLElement;
+    dispatchChEvent(addBtn, 'chClick', new MouseEvent('click'));
+    await waitFor(() => {
+      expect(screen.getAllByRole('alert')).toHaveLength(1);
+    });
+
+    // Closing the accordion itself emits undefined and collapses it cleanly
+    dispatchChEvent(accordion, 'chChange', undefined);
+    await waitFor(() => {
+      expect(accordion.value).toBeUndefined();
+    });
+  });
+
+  it('persists Undo after Reset and protects saved plans during hashchange events', async () => {
+    render(<PlannerApp year={2027} />);
+    await waitFor(() => {
+      expect(document.documentElement.getAttribute('data-theme')).toBe('light');
+    });
+
+    const legalInput = screen.getByTestId('input-legal-days') as HTMLInputElement;
+    // Live KPI update on valid in-range typing (before blur)
+    fireEvent.change(legalInput, { target: { value: '22' } });
+    await waitFor(() => {
+      expect((screen.getByTestId('kpi-pto-used') as ChStatPropsElement).value).toBe('22');
+      expect(localStorage.getItem(getStorageKey(2027))).toContain('"legalDays":22');
+    });
+
+    const exportBar = screen.getByTestId('export-bar');
+    const resetBtn = Array.from(exportBar.querySelectorAll('ch-button')).find((b) =>
+      b.textContent?.includes('Restablecer'),
+    )!;
+    dispatchChEvent(resetBtn, 'chClick', new MouseEvent('click'));
+
+    await waitFor(() => {
+      expect(localStorage.getItem(getStorageKey(2027))).toBeNull();
+    });
+
+    const undoBtn = Array.from(screen.getByTestId('toast-region').querySelectorAll('button')).find(
+      (b) => b.textContent?.includes('Deshacer'),
+    )!;
+    fireEvent.click(undoBtn);
+    await waitFor(() => {
+      expect(localStorage.getItem(getStorageKey(2027))).toContain('"legalDays":22');
+    });
+
+    // hashchange with a different valid plan must prompt before overwriting
+    const otherHash = encodePlanToHash({ ...DEFAULT_PLANNER_PROFILE(2027), legalDays: 9 });
+    act(() => {
+      window.history.replaceState(null, '', `/2027${otherHash}`);
+      window.dispatchEvent(new HashChangeEvent('hashchange'));
+    });
+    await waitFor(() => {
+      expect((screen.getByTestId('input-legal-days') as HTMLInputElement).value).toBe('22');
+      expect(screen.getByTestId('toast-region').textContent).toContain('Cargar enlace');
+    });
+
+    // hashchange with corrupt hash warns instead of failing silently
+    act(() => {
+      window.history.replaceState(null, '', '/2027#plan=%%%BAD%%%');
+      window.dispatchEvent(new HashChangeEvent('hashchange'));
+    });
+    await waitFor(() => {
+      expect(screen.getByTestId('toast-region').textContent).toContain('no es válido');
+    });
+  });
+
+  it('shows US remote holidays in calendar filter/lists and lifts calendar filter on jump', async () => {
+    render(<PlannerApp year={2027} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remoto EE.UU.' }));
+    await waitFor(() => {
+      const holidaysBtn = screen.getByRole('button', { name: /Con feriados \(/u });
+      expect(holidaysBtn.textContent).not.toContain('(0)');
+      expect(screen.getByText(/Thanksgiving Day \(Remoto\)/u)).toBeInTheDocument();
+    });
+
+    // Switching to highlight-overlaps keeps Remoto EE.UU. chip active
+    dispatchChEvent(
+      screen.getByTestId('select-remote-mode') as ChSelectPropsElement,
+      'chChange',
+      'highlight-overlaps',
+    );
+    await waitFor(() => {
+      const remoteChip = screen.getByRole('button', { name: 'Remoto EE.UU.' });
+      expect(remoteChip.getAttribute('aria-pressed')).toBe('true');
+    });
+
+    // Apply Vacaciones maxxing and verify duplicate featured card is hidden
+    fireEvent.click(screen.getByTestId('chip-vacaciones-maxxing'));
+    await waitFor(() => {
+      expect(screen.getByTestId('maxxing-featured-card')).toBeInTheDocument();
+      expect(screen.queryByTestId('featured-sandwich-card')).toBeNull();
+    });
+
+    // Filter calendar to holidays-only, then click Ver en calendario to auto-lift filter
+    fireEvent.click(screen.getByRole('button', { name: /Con feriados \(/u }));
+    const jumpBtn = Array.from(
+      screen.getByTestId('maxxing-featured-card').querySelectorAll('button'),
+    ).find((b) => b.textContent?.includes('Ver en calendario'))!;
+    fireEvent.click(jumpBtn);
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Todos (12)' }).getAttribute('aria-pressed')).toBe(
+        'true',
+      );
+    });
+  });
+
+  it('clears stale DaysNumberInput errors on external updates and links aria-describedby to alert', async () => {
+    render(<PlannerApp year={2027} />);
+
+    const legalInput = screen.getByTestId('input-legal-days') as HTMLInputElement;
+    fireEvent.change(legalInput, { target: { value: '99' } });
+    fireEvent.blur(legalInput);
+
+    await waitFor(() => {
+      const msg = screen.getByTestId('input-legal-days-message');
+      expect(legalInput.getAttribute('aria-describedby')).toContain(msg.id);
+    });
+
+    // Reset externally changes value from 40 -> 15 and must clear stale alert
+    const exportBar = screen.getByTestId('export-bar');
+    const resetBtn = Array.from(exportBar.querySelectorAll('ch-button')).find((b) =>
+      b.textContent?.includes('Restablecer'),
+    )!;
+    dispatchChEvent(resetBtn, 'chClick', new MouseEvent('click'));
+
+    await waitFor(() => {
+      expect(legalInput.value).toBe('15');
+      expect(screen.queryByTestId('input-legal-days-message')).toBeNull();
+    });
+  });
+
+  it('clears conflicting manual off overrides when adding a personal fixed date and validates shift anchor dates', async () => {
+    saveStoredProfile(
+      { ...DEFAULT_PLANNER_PROFILE(2027), manualOverrides: { '2027-03-10': 'off' } },
+      localStorage,
+    );
+    const { container } = render(<PlannerApp year={2027} />);
+    await waitFor(() => {
+      expect(container.querySelector('button[data-date="2027-03-10"]')).toBeTruthy();
+    });
+
+    const drawerGrid = container.querySelector('[data-testid="locked-date-grid-drawer"]')!;
+    const dateInput = drawerGrid.querySelector('ch-input') as HTMLElement;
+    const motivoInput = drawerGrid.querySelectorAll('ch-input')[1] as HTMLElement;
+    const kindSelect = drawerGrid.querySelector('ch-select') as HTMLElement;
+    const addBtn = drawerGrid.parentElement!.querySelector('ch-button') as HTMLElement;
+
+    dispatchChEvent(dateInput, 'chChange', '2027-03-10');
+    dispatchChEvent(motivoInput, 'chChange', 'Trámite');
+    dispatchChEvent(kindSelect, 'chChange', 'personal-pto');
+    dispatchChEvent(addBtn, 'chClick', new MouseEvent('click'));
+
+    await waitFor(() => {
+      const march10 = container.querySelector('button[data-date="2027-03-10"]');
+      expect(march10?.getAttribute('data-category')).toBe('pto-legal');
+    });
+
+    // Shift anchor date inline validation
+    fireEvent.click(screen.getByRole('button', { name: 'Turnos 7×7' }));
+    await waitFor(() => {
+      expect(container.querySelector('[data-testid="shift-inputs-grid-drawer"]')).toBeTruthy();
+    });
+    const shiftGrid = container.querySelector('[data-testid="shift-inputs-grid-drawer"]')!;
+    const anchorInput = shiftGrid.querySelector('ch-input') as HTMLElement;
+    dispatchChEvent(anchorInput, 'chChange', 'not-a-date');
+    await waitFor(() => {
+      expect(screen.getByTestId('shift-anchor-error-drawer')).toHaveTextContent('AAAA-MM-DD');
+    });
+  });
+
+  it('offers Quitar filtro de meses CTA in the empty Vacaciones maxxing state', async () => {
+    render(<PlannerApp year={2027} />);
+
+    fireEvent.click(screen.getByTestId('chip-vacaciones-maxxing'));
+    await waitFor(() => {
+      expect(screen.getByTestId('vacaciones-maxxing-panel')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByTestId('maxxing-month-2'));
+    const febBlackout = Array.from(
+      screen.getByTestId('blackout-grid-drawer').querySelectorAll('button'),
+    ).find((b) => b.getAttribute('aria-label') === 'Febrero')!;
+    fireEvent.click(febBlackout);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('maxxing-empty-clear-months')).toBeInTheDocument();
+    });
+
+    dispatchChEvent(
+      screen.getByTestId('maxxing-empty-clear-months'),
+      'chClick',
+      new MouseEvent('click'),
+    );
+    await waitFor(() => {
+      expect(screen.getByTestId('maxxing-featured-card')).toBeInTheDocument();
+    });
+  });
 });

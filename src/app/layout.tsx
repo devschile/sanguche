@@ -68,6 +68,9 @@ export default function RootLayout({ children }: { children: ReactNode }): React
       suppressHydrationWarning
       className={`${firaSans.variable} ${inconsolata.variable}`}
     >
+      <head>
+        <script src="/theme-init.js" />
+      </head>
       <body>{children}</body>
     </html>
   );
