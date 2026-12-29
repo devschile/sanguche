@@ -9,6 +9,7 @@ import type {
   SandwichOpportunity,
 } from '@/types';
 import { formatDateEsCL } from './calendar';
+import { formatNumberEs } from './format';
 import { computePlanKpis, extractBreakBlocks } from './kpis';
 import { solveVacacionesMaxxing } from './maxxing';
 import { resolveBaseCalendar } from './schedule';
@@ -1124,6 +1125,25 @@ export function optimizePlan(
   const plannedBreaks = breaks.filter((block) => block.includesPto);
   const kpis = computePlanKpis(days, breaks, profile, overBudget);
   const topSandwiches = computeTopSandwiches(baseDays, appliedPtoDates);
+
+  const unspentBudget =
+    profile.optimizationMode === 'pure-sandwiches' && !overBudget && kpis.ptoRemainingTotal > 0;
+  if (unspentBudget) {
+    warnings.push(
+      `El modo «Solo sánguches puros» solo usa bloques de 1 a 2 días pedidos; ${formatNumberEs(kpis.ptoRemainingTotal)} de tus ${formatNumberEs(profile.legalDays + profile.adminDays)} días quedan sin usar. Cambia a «Máximo multiplicador» o «Recarga distribuida» para aprovecharlos.`,
+    );
+  }
+
+  if (profile.includeBankHoliday) {
+    const bankHolidayIsFree = days.some(
+      (day) => day.category === 'holiday-bank' && day.month === 12 && day.day === 31,
+    );
+    if (bankHolidayIsFree) {
+      warnings.push(
+        'El Feriado Bancario del 31 de diciembre se marca como feriado y forma un fin de semana largo sin pedir días, pero no suma a «Días libres logrados» porque esa métrica solo cuenta descansos con días pedidos. Sí cuentan para tus «días libres en el año».',
+      );
+    }
+  }
 
   return {
     year: profile.year,

@@ -90,7 +90,7 @@ const REMOTE_PACK_OPTIONS: Array<{ label: string; value: RemotePackId }> = [
 
 const REMOTE_MODE_OPTIONS: Array<{ label: string; value: RemoteOverlayMode }> = [
   { label: 'Seguir feriados de Chile', value: 'observe-cl' },
-  { label: 'Seguir feriados del cliente', value: 'observe-client' },
+  { label: 'Feriados de EE.UU. libres', value: 'observe-client' },
   { label: 'Destacar cruces y puentes', value: 'highlight-overlaps' },
 ];
 
@@ -135,14 +135,35 @@ export function CustomizationPanel({
 }: CustomizationPanelProps): ReactNode {
   const [openAccordion, setOpenAccordion] = useState<string | undefined>(undefined);
 
-  const [newLockedDateInput, setNewLockedDateInput] = useState<string | null>(null);
-  const newLockedDate =
-    newLockedDateInput !== null && newLockedDateInput.startsWith(`${profile.year}-`)
-      ? newLockedDateInput
-      : `${profile.year}-07-15`;
+  const [lockedDateDraft, setLockedDateDraft] = useState<Record<SectionLayout, string>>({
+    drawer: '',
+    accordion: '',
+  });
   const [newLockedLabel, setNewLockedLabel] = useState<string>('');
   const [newLockedKind, setNewLockedKind] = useState<LockedDateEntry['kind']>('company-off');
+
   const [lockedError, setLockedError] = useState<string | null>(null);
+
+  const yearMin = `${profile.year}-01-01`;
+  const yearMax = `${profile.year}-12-31`;
+
+  const handleLockedDateInput = (layout: SectionLayout, value: string): void => {
+    setLockedDateDraft((prev) => ({ ...prev, [layout]: value }));
+    if (lockedError !== null) {
+      setLockedError(null);
+    }
+  };
+
+  // Keep the accordion section open until the user closes it: previously the
+  // controlled value could be reset when inputs inside it re-rendered, which
+  // made the "Fechas fijas" panel collapse on its own.
+  const handleAccordionChange = (next: unknown): void => {
+    if (typeof next === 'string') {
+      setOpenAccordion(next);
+      return;
+    }
+    setOpenAccordion((prev) => (prev === undefined ? undefined : prev));
+  };
 
   const handleScheduleKindChange = (kind: string): void => {
     if (kind === 'weekly') {
@@ -197,10 +218,19 @@ export function CustomizationPanel({
     });
   };
 
-  const handleAddLockedDate = (): void => {
+  const handleAddLockedDate = (layout: SectionLayout): void => {
     const trimmedLabel = newLockedLabel.trim();
-    if (!isValidIsoDate(newLockedDate) || !newLockedDate.startsWith(`${profile.year}-`)) {
-      setLockedError(`Ingresa una fecha válida dentro de ${profile.year}.`);
+    const rawDate = lockedDateDraft[layout].trim();
+    if (rawDate.length === 0) {
+      setLockedError(`Elige una fecha antes de agregar (entre ${yearMin} y ${yearMax}).`);
+      return;
+    }
+    if (!isValidIsoDate(rawDate)) {
+      setLockedError('La fecha no es válida. Usa el selector de fecha.');
+      return;
+    }
+    if (!rawDate.startsWith(`${profile.year}-`)) {
+      setLockedError(`La fecha debe estar dentro de ${profile.year}.`);
       return;
     }
     if (trimmedLabel.length === 0 || trimmedLabel.length > 80) {
@@ -211,7 +241,7 @@ export function CustomizationPanel({
       setLockedError('Puedes agregar un máximo de 50 fechas fijas.');
       return;
     }
-    const isoDate = newLockedDate;
+    const isoDate = rawDate;
     onUpdateProfile((prev) => {
       const withoutDup = prev.lockedDates.filter((entry) => entry.date !== isoDate);
       return {
@@ -222,6 +252,7 @@ export function CustomizationPanel({
         ].sort((a, b) => a.date.localeCompare(b.date)),
       };
     });
+    setLockedDateDraft((prev) => ({ ...prev, [layout]: '' }));
     setNewLockedLabel('');
     setLockedError(null);
   };
@@ -433,6 +464,7 @@ export function CustomizationPanel({
               label="Inicio del ciclo"
               type="date"
               value={profile.schedule.anchorDate}
+              hint={`Referencia del ciclo (${profile.year}-01-01 a ${profile.year}-12-31).`}
               onChChange={(event) => {
                 const raw = event.detail;
                 if (typeof raw === 'string' && isValidIsoDate(raw)) {
@@ -530,11 +562,17 @@ export function CustomizationPanel({
           label="Trabajo remoto desde Chile (feriados del cliente)"
           options={REMOTE_PACK_OPTIONS}
           value={profile.remotePack}
-          hint="Superpone feriados de EE.UU. para detectar cruces o puentes."
+          hint="Superpone feriados de EE.UU.; con «Feriados de EE.UU. libres» esos días no se trabajan."
           onChChange={(event) => {
             if (typeof event.detail === 'string' && isRemotePackId(event.detail)) {
               const nextPack = event.detail;
-              onUpdateProfile((prev) => ({ ...prev, remotePack: nextPack }));
+              onUpdateProfile((prev) => ({
+                ...prev,
+                remotePack: nextPack,
+                ...(nextPack === 'us' && prev.remoteOverlayMode === 'observe-cl'
+                  ? { remoteOverlayMode: 'observe-client' as const }
+                  : {}),
+              }));
             }
           }}
         />
@@ -636,15 +674,16 @@ export function CustomizationPanel({
           <ChInput
             label="Fecha"
             type="date"
-            value={newLockedDate}
+            value={lockedDateDraft[layout]}
+            hint={`Dentro de ${profile.year} (${yearMin} a ${yearMax})`}
             onChChange={(event) => {
               if (typeof event.detail === 'string') {
-                setNewLockedDateInput(event.detail);
+                handleLockedDateInput(layout, event.detail);
               }
             }}
             onChInput={(event) => {
               if (typeof event.detail === 'string') {
-                setNewLockedDateInput(event.detail);
+                handleLockedDateInput(layout, event.detail);
               }
             }}
           />
@@ -686,7 +725,7 @@ export function CustomizationPanel({
         ) : null}
 
         <div>
-          <ChButton variant="secondary" size="sm" onChClick={handleAddLockedDate}>
+          <ChButton variant="secondary" size="sm" onChClick={() => handleAddLockedDate(layout)}>
             Agregar fecha fija
           </ChButton>
         </div>
@@ -786,6 +825,9 @@ export function CustomizationPanel({
             max={10}
             value={profile.adminDays}
             hint="0 a 10 · priorizados en puentes de 1 día"
+            maxMessage="Máximo 10 días administrativos. Se ajustó a 10."
+            minMessage="Mínimo 0 días administrativos. Se ajustó a 0."
+            invalidMessage="Ingresa un número entero entre 0 y 10."
             onValueChange={(nextValue) => {
               onUpdateProfile((prev) => ({ ...prev, adminDays: nextValue }));
             }}
@@ -813,7 +855,7 @@ export function CustomizationPanel({
             items={ACCORDION_ITEMS}
             value={openAccordion}
             onChChange={(event) => {
-              setOpenAccordion(typeof event.detail === 'string' ? event.detail : undefined);
+              handleAccordionChange(event.detail);
             }}
           >
             <div slot="panel-schedule">{renderScheduleSection('accordion')}</div>

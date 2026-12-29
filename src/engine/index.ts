@@ -12,6 +12,7 @@ export {
   type FormatDateOptions,
   type ParsedIsoDate,
 } from './calendar';
+export { formatDecimalEs, formatMultiplierEs, formatNumberEs } from './format';
 export { generateIcs, type GenerateIcsOptions } from './ics';
 export { computePlanKpis, extractBreakBlocks, hasContiguousLegalBlock } from './kpis';
 export { solveVacacionesMaxxing, type MaxxingSolveInput, type MaxxingSolveOutput } from './maxxing';

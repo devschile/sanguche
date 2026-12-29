@@ -2,7 +2,7 @@
 
 import { useState, type ReactNode } from 'react';
 import { ChBadge, ChButton, ChCard, ChEmptyState } from '@devschile/chucao/react';
-import { formatDateEsCL, parseIsoDate } from '@/engine';
+import { formatDateEsCL, formatMultiplierEs, formatNumberEs, parseIsoDate } from '@/engine';
 import type { IsoDate, ResolvedDay, SandwichOpportunity, SupportedYear } from '@/types';
 import { DayStrip } from './DayStrip';
 
@@ -17,8 +17,7 @@ export interface TopSandwichesProps {
 const DEFAULT_VISIBLE_COUNT = 6;
 
 function formatCostEs(cost: number): string {
-  const num = Number.isInteger(cost) ? String(cost) : String(cost).replace('.', ',');
-  return `${num} ${cost === 1 ? 'día hábil' : 'días hábiles'}`;
+  return `${formatNumberEs(cost)} ${cost === 1 ? 'día hábil' : 'días hábiles'}`;
 }
 
 export function TopSandwiches({
@@ -73,7 +72,7 @@ export function TopSandwiches({
             <div className="flex min-w-0 flex-1 flex-col gap-3">
               <div className="flex flex-wrap items-center gap-2">
                 <ChBadge variant={featured.multiplier >= 3 ? 'positive' : 'default'}>
-                  Mejor jugada {year} · {featured.multiplier.toFixed(1)}×
+                  Mejor jugada {year} · {formatMultiplierEs(featured.multiplier, 1)}
                 </ChBadge>
                 {featured.isBlockedByBlackout ? (
                   <ChBadge variant="warning">Mes bloqueado</ChBadge>
@@ -180,7 +179,7 @@ export function TopSandwiches({
                       {renderRangeLabel(opp)}
                       <div className="flex flex-wrap items-center gap-1.5">
                         <ChBadge variant={opp.multiplier >= 3 ? 'positive' : 'default'}>
-                          {opp.multiplier.toFixed(1)}×
+                          {formatMultiplierEs(opp.multiplier, 1)}
                         </ChBadge>
                         {opp.isBlockedByBlackout ? (
                           <ChBadge variant="warning">Mes bloqueado</ChBadge>
