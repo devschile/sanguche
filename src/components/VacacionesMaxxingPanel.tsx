@@ -330,9 +330,11 @@ export function VacacionesMaxxingPanel({
               </ChBadge>
               <ChBadge variant="default">{selected.totalDaysOff} días seguidos</ChBadge>
               <ChBadge variant="positive">+{formatNumberEs(selected.bonusFreeDays)} gratis</ChBadge>
-              <ChBadge variant={selected.multiplier >= 2 ? 'positive' : 'default'}>
-                {formatMultiplierEs(selected.multiplier, 1)}
-              </ChBadge>
+              {profile.showMultiplier ? (
+                <ChBadge variant={selected.multiplier >= 2 ? 'positive' : 'default'}>
+                  {formatMultiplierEs(selected.multiplier, 1)}
+                </ChBadge>
+              ) : null}
             </div>
 
             <div>
@@ -436,9 +438,11 @@ export function VacacionesMaxxingPanel({
                         <ChBadge variant="positive">
                           +{formatNumberEs(opt.bonusFreeDays)} gratis
                         </ChBadge>
-                        <ChBadge variant={opt.multiplier >= 2 ? 'positive' : 'default'}>
-                          {formatMultiplierEs(opt.multiplier, 1)}
-                        </ChBadge>
+                        {profile.showMultiplier ? (
+                          <ChBadge variant={opt.multiplier >= 2 ? 'positive' : 'default'}>
+                            {formatMultiplierEs(opt.multiplier, 1)}
+                          </ChBadge>
+                        ) : null}
                       </div>
                     </div>
 

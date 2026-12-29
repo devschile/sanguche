@@ -11,6 +11,7 @@ export interface TopSandwichesProps {
   opportunities: readonly SandwichOpportunity[];
   daysByDate: ReadonlyMap<IsoDate, ResolvedDay>;
   isMaxxingMode?: boolean;
+  showMultiplier?: boolean;
   onToggleSandwich: (opportunity: SandwichOpportunity, action: 'apply' | 'remove') => void;
   onJumpToMonth?: (month: number) => void;
 }
@@ -26,6 +27,7 @@ export function TopSandwiches({
   opportunities,
   daysByDate,
   isMaxxingMode = false,
+  showMultiplier = false,
   onToggleSandwich,
   onJumpToMonth,
 }: TopSandwichesProps): ReactNode {
@@ -73,8 +75,12 @@ export function TopSandwiches({
           <div className="flex flex-col gap-4 pl-2 lg:flex-row lg:items-center lg:justify-between">
             <div className="flex min-w-0 flex-1 flex-col gap-3">
               <div className="flex flex-wrap items-center gap-2">
-                <ChBadge variant={featured.multiplier >= 3 ? 'positive' : 'default'}>
-                  Mejor jugada {year} · {formatMultiplierEs(featured.multiplier, 1)}
+                <ChBadge
+                  variant={showMultiplier && featured.multiplier >= 3 ? 'positive' : 'default'}
+                >
+                  {showMultiplier
+                    ? `Mejor jugada ${year} · ${formatMultiplierEs(featured.multiplier, 1)}`
+                    : `Mejor jugada ${year}`}
                 </ChBadge>
                 {featured.isBlockedByBlackout ? (
                   <ChBadge variant="warning">Mes bloqueado</ChBadge>
@@ -186,9 +192,11 @@ export function TopSandwiches({
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       {renderRangeLabel(opp)}
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <ChBadge variant={opp.multiplier >= 3 ? 'positive' : 'default'}>
-                          {formatMultiplierEs(opp.multiplier, 1)}
-                        </ChBadge>
+                        {showMultiplier ? (
+                          <ChBadge variant={opp.multiplier >= 3 ? 'positive' : 'default'}>
+                            {formatMultiplierEs(opp.multiplier, 1)}
+                          </ChBadge>
+                        ) : null}
                         {opp.isBlockedByBlackout ? (
                           <ChBadge variant="warning">Mes bloqueado</ChBadge>
                         ) : null}

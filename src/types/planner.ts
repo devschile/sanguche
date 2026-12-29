@@ -118,6 +118,8 @@ export interface PlannerProfile {
   maxxingWindowStart: IsoDate | null;
   maxxingAllowedMonths: number[];
   manualOverrides: Record<IsoDate, ManualOverrideState>;
+  /** Shows the "Multiplicador" KPI everywhere in the UI. Off by default. */
+  showMultiplier: boolean;
 }
 
 export const PlannerProfileSchema = z.object({
@@ -153,6 +155,7 @@ export const PlannerProfileSchema = z.object({
     .refine((overrides) => Object.keys(overrides).length <= 366, {
       message: 'Manual overrides cannot exceed 366 dates',
     }),
+  showMultiplier: z.boolean().default(false),
 });
 
 export interface StoredPlan {
@@ -199,6 +202,7 @@ export function DEFAULT_PLANNER_PROFILE(year: SupportedYear): PlannerProfile {
     maxxingWindowStart: null,
     maxxingAllowedMonths: [],
     manualOverrides: {},
+    showMultiplier: false,
   };
 }
 

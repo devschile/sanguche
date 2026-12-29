@@ -1,6 +1,6 @@
 import type { BreakBlock, IsoDate, PlanResult, ResolvedDay } from '@/types';
 import { addDays, formatDateEsCL } from './calendar';
-import { formatMultiplierEs, formatNumberEs } from './format';
+import { formatNumberEs } from './format';
 
 export interface GenerateIcsOptions {
   dtStamp?: string;
@@ -84,7 +84,7 @@ function buildEventDescription(block: BreakBlock, year: number): string {
     .map((date) => formatDateEsCL(date, { shortMonth: true }))
     .join(', ');
   const parts: string[] = [
-    `Descanso total: ${block.totalDays} días corridos (multiplicador ${formatMultiplierEs(block.multiplier, 2)}).`,
+    `Descanso total: ${block.totalDays} días corridos.`,
     `Días a solicitar: ${formatPtoCostEs(block.ptoCost)} (${formattedPtoDates}).`,
   ];
 
